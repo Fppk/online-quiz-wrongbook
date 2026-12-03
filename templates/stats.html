@@ -1,51 +1,125 @@
 {{define "content"}}
-<div class="card">
-  <h2>各科目刷题统计（视图 v_subject_stats）</h2>
+<section class="kpi-grid" aria-label="个人刷题关键指标">
+  <div class="kpi-card">
+    <div class="kpi-label">累计正式作答</div>
+    <div class="kpi-value">{{.StatsSummary.TotalAttempts}}</div>
+    <div class="kpi-sub">覆盖 {{.StatsSummary.SubjectCount}} 个已练习科目</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">累计答对题次</div>
+    <div class="kpi-value">{{.StatsSummary.TotalCorrect}}</div>
+    <div class="kpi-sub">含错题重刷答对记录</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">综合正确率</div>
+    <div class="kpi-value">{{printf "%.1f" .StatsSummary.OverallAccuracy}}%</div>
+    <div class="kpi-sub">目标 ≥ 80% 为高掌握度</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">当前待巩固错题</div>
+    <div class="kpi-value">{{.StatsSummary.ActiveWrongCount}}</div>
+    <div class="kpi-sub"><a href="/wrong-book">前往错题本复习 →</a></div>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="stats-table-heading">
+  <div class="row-between mb-sm">
+    <div>
+      <h1 id="stats-table-heading">各科目刷题掌握度分析</h1>
+      <p class="muted">数据实时聚合自数据库视图 <code class="mono">v_subject_stats</code>，正确率低于 60% 的科目建议优先专项重刷。</p>
+    </div>
+    <a class="btn btn-sm" href="/practice">前往继续刷题</a>
+  </div>
+
   {{if .Stats}}
-  <table>
-    <thead>
-      <tr><th>科目名称</th><th>总作答次数</th><th>答对次数</th><th>正确率</th></tr>
-    </thead>
-    <tbody>
-      {{range .Stats}}
-      <tr>
-        <td>{{.SubjectName}}</td>
-        <td>{{.TotalAttempts}}</td>
-        <td>{{.CorrectCount}}</td>
-        <td><strong>{{printf "%.1f" .AccuracyPct}}%</strong></td>
-      </tr>
-      {{end}}
-    </tbody>
-  </table>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">科目名称</th>
+          <th scope="col">总作答次数</th>
+          <th scope="col">答对次数</th>
+          <th scope="col">掌握度进度条</th>
+          <th scope="col">正确率</th>
+          <th scope="col">专项练习</th>
+        </tr>
+      </thead>
+      <tbody>
+        {{range .Stats}}
+        <tr>
+          <td><strong>{{.SubjectName}}</strong></td>
+          <td>{{.TotalAttempts}}</td>
+          <td>{{.CorrectCount}}</td>
+          <td>
+            <div class="meter-inline">
+              <progress class="meter {{masteryClass .AccuracyPct}}" value="{{printf "%.0f" .AccuracyPct}}" max="100" aria-label="{{.SubjectName}} 正确率 {{printf "%.1f" .AccuracyPct}}%"></progress>
+            </div>
+          </td>
+          <td><strong>{{printf "%.1f" .AccuracyPct}}%</strong></td>
+          <td><a class="btn btn-sm btn-secondary" href="/practice?subject_id={{.SubjectID}}">刷本科</a></td>
+        </tr>
+        {{end}}
+      </tbody>
+    </table>
+  </div>
   {{else}}
-  <p class="muted">暂无个人正式作答统计，请先进入逐题刷题。</p>
+  <div class="alert alert-info">
+    <span>暂无正式作答流水记录，快去<a href="/practice">逐题刷题</a>生成你的第一份掌握度分析报告吧！</span>
+  </div>
   {{end}}
-</div>
+</section>
 
-<div class="card">
-  <h3>个人 MCP（Model Context Protocol）访问令牌管理</h3>
-  <p class="muted">服务端库内仅存储令牌 SHA-256 摘要（<code>api_token_hash</code>）。凭此令牌可让 OpenCode、Harness、Workbuddy 等外部 AI 仅按本人身份只读讲解个人错题。</p>
-  <p>当前状态：{{if .HasAPIToken}}<span class="badge badge-pub">已配置访问令牌</span>{{else}}<span class="badge">尚未生成令牌</span>{{end}}</p>
+<section class="card" aria-labelledby="mcp-heading">
+  <div class="row-between mb-sm">
+    <div>
+      <h2 id="mcp-heading">个人 MCP（Model Context Protocol）开放接入</h2>
+      <p class="muted">通过标准 Streamable HTTP 端点（<code class="mono">POST /mcp</code>）安全授权外部 AI（OpenCode / Harness / Workbuddy）读取你的薄弱错题进行互动讲解或整理错题集，库内仅保存 SHA-256 摘要。</p>
+    </div>
+    {{if .HasAPIToken}}
+      <span class="badge badge-pub">已签发个人令牌</span>
+    {{else}}
+      <span class="badge">尚未配置令牌</span>
+    {{end}}
+  </div>
 
-  <form action="/stats/token" method="POST" style="margin:12px 0;">
+  <form action="/stats/token" method="POST" class="mb-md"{{if .HasAPIToken}} data-confirm="重新生成将立即作废此前签发的旧 MCP 令牌，是否继续？"{{end}}>
     <button type="submit" class="btn">{{if .HasAPIToken}}重置并生成新 MCP 令牌{{else}}生成个人 MCP 访问令牌{{end}}</button>
   </form>
 
   {{if .GeneratedToken}}
   <div class="alert alert-ok">
-    <strong>请立即复制您的明文 MCP 访问令牌（关闭或刷新本页后将不再展示）：</strong>
-    <pre>{{.GeneratedToken}}</pre>
+    <div class="stack-sm full-width">
+      <strong>请立即复制保存你的明文 MCP 访问令牌（刷新或离开页面后将不再完整显示）：</strong>
+      <div class="code-box">
+        <div class="code-header">
+          <span class="code-lang">Bearer Token（64 位十六进制）</span>
+          <button type="button" class="btn btn-sm btn-secondary" data-copy-target="mcp-raw-token">复制令牌</button>
+        </div>
+        <pre id="mcp-raw-token">{{.GeneratedToken}}</pre>
+      </div>
+    </div>
   </div>
-  <p class="muted">外部 MCP 客户端配置示例：</p>
-  <pre>{
+
+  <div class="stack-sm">
+    <label for="mcp-config-snippet" class="field-label">外部 MCP 客户端一键配置（Streamable HTTP）：</label>
+    <div class="code-box">
+      <div class="code-header">
+        <span class="code-lang">mcpServers.json</span>
+        <button type="button" class="btn btn-sm btn-secondary" data-copy-target="mcp-config-snippet">复制配置 JSON</button>
+      </div>
+      <pre id="mcp-config-snippet">{
   "mcpServers": {
     "quiz-wrong-book": {
       "type": "http",
-      "url": "http://127.0.0.1:8080/mcp",
-      "headers": { "Authorization": "Bearer {{.GeneratedToken}}" }
+      "url": "http://{{.RequestHost}}/mcp",
+      "headers": {
+        "Authorization": "Bearer {{.GeneratedToken}}"
+      }
     }
   }
 }</pre>
+    </div>
+  </div>
   {{end}}
-</div>
+</section>
 {{end}}

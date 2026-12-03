@@ -82,9 +82,19 @@ type Store interface {
 	ListUserSubjectStats(userID int64) ([]model.SubjectStat, error)
 }
 
-// OpenAndInit 打开 SQLite 数据库文件（或 :memory:）并执行建表 DDL 初始化。
+// OpenAndInit 打开 SQLite 数据库文件（或 :memory:）并从磁盘路径执行建表 DDL 初始化。
 // 初始化步骤严格包含：单连接约束、显式开启外键、WAL 模式以及执行 schema.sql。
 func OpenAndInit(dbPath, schemaPath string) (*sql.DB, error) {
+	schemaBytes, err := os.ReadFile(schemaPath)
+	if err != nil {
+		return nil, fmt.Errorf("读取 SQL 文件 %s 失败: %w", schemaPath, err)
+	}
+	return OpenAndInitSQL(dbPath, string(schemaBytes))
+}
+
+// OpenAndInitSQL 打开 SQLite 数据库文件（或 :memory:）并直接执行传入的建表 DDL 字符串。
+// 供 embed.FS 内嵌资源启动与跨目录单文件运行使用。
+func OpenAndInitSQL(dbPath, schemaSQL string) (*sql.DB, error) {
 	if dbPath != ":memory:" {
 		// 使用 filepath.Dir 确保跨平台目录路径兼容性（兼容 Linux '/' 与 Windows '\'）。
 		if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
@@ -119,7 +129,7 @@ func OpenAndInit(dbPath, schemaPath string) (*sql.DB, error) {
 		_, _ = db.Exec("PRAGMA busy_timeout = 5000;")
 	}
 
-	if err := ExecSQLFile(db, schemaPath); err != nil {
+	if err := ExecSQLString(db, schemaSQL); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -132,8 +142,16 @@ func ExecSQLFile(db *sql.DB, sqlPath string) error {
 	if err != nil {
 		return fmt.Errorf("读取 SQL 文件 %s 失败: %w", sqlPath, err)
 	}
-	if _, err := db.Exec(string(content)); err != nil {
+	if err := ExecSQLString(db, string(content)); err != nil {
 		return fmt.Errorf("执行 SQL 脚本 %s 失败: %w", sqlPath, err)
+	}
+	return nil
+}
+
+// ExecSQLString 在当前数据库连接上直接执行 SQL 文本（支持内嵌 DDL/种子脚本）。
+func ExecSQLString(db *sql.DB, sqlText string) error {
+	if _, err := db.Exec(sqlText); err != nil {
+		return fmt.Errorf("执行 SQL 语句失败: %w", err)
 	}
 	return nil
 }

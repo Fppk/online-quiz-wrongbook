@@ -10,6 +10,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -47,7 +48,15 @@ func setupTestServer(t *testing.T) (*httptest.Server, *service.AuthService, *ser
 	if err != nil {
 		t.Fatalf("加载模板失败: %v", err)
 	}
-	h := handler.NewHandler(authSvc, quizSvc, mcpSrv, tpls)
+	h := handler.NewHandler(
+		authSvc,
+		quizSvc,
+		mcpSrv,
+		tpls,
+		handler.WithStaticFS(os.DirFS(filepath.Join("..", "..", "static"))),
+		handler.WithDevMode(true),
+		handler.WithDBPinger(db),
+	)
 
 	srv := httptest.NewServer(h.Routes())
 	t.Cleanup(srv.Close)
@@ -176,7 +185,7 @@ func TestSecurityXSSMaxBytesRBACAndMCPIsolation(t *testing.T) {
 		t.Fatalf("普通用户访问管理后台必须返回 403，实际: %d", admDeny.StatusCode)
 	}
 
-	// 普通 POST 超 64 KB 拒绝截断
+	// 普通 POST 超 64 KB 拒绝截断，并通过一次性 quiz_flash Cookie 在重定向页提示错误且保持 URL 干净
 	oversize := strings.Repeat("x", 70*1024)
 	overResp, _ := clientA.PostForm(srv.URL+"/practice/submit", url.Values{
 		"question_id": {"1"},
@@ -184,8 +193,14 @@ func TestSecurityXSSMaxBytesRBACAndMCPIsolation(t *testing.T) {
 	})
 	overLoc := overResp.Header.Get("Location")
 	_ = overResp.Body.Close()
-	if !strings.Contains(urlQueryErr(overLoc), "超限") {
-		t.Fatalf("超过 64 KB 表单应触发 MaxBytesReader 拦截，重定向: %s", overLoc)
+	if strings.Contains(overLoc, "err=") {
+		t.Fatalf("Flash 提示不应拼接到重定向 URL 中: %s", overLoc)
+	}
+	flashFollow, _ := clientA.Get(srv.URL + overLoc)
+	flashHTML, _ := io.ReadAll(flashFollow.Body)
+	_ = flashFollow.Body.Close()
+	if !strings.Contains(string(flashHTML), "超限") {
+		t.Fatalf("超过 64 KB 表单应触发 MaxBytesReader 拦截并在重定向页面渲染错误提示")
 	}
 
 	// 管理员登录并录入含 <script> 的题目验证模板自动 HTML 转义
@@ -341,10 +356,143 @@ func callMCP(t *testing.T, baseURL, bearer, body string) string {
 	return string(b)
 }
 
-func urlQueryErr(rawURL string) string {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return ""
+func TestSecurityHeadersCSRFAndStyledErrorPages(t *testing.T) {
+	srv, _, _, _ := setupTestServer(t)
+
+	// 1. OWASP 安全响应头与严格 CSP 验证
+	homeResp, err := http.Get(srv.URL + "/")
+	if err != nil || homeResp.StatusCode != http.StatusOK {
+		t.Fatalf("首页访问失败: err=%v status=%v", err, homeResp.Status)
 	}
-	return u.Query().Get("err")
+	homeBody, _ := io.ReadAll(homeResp.Body)
+	_ = homeResp.Body.Close()
+	if homeResp.Header.Get("X-Content-Type-Options") != "nosniff" ||
+		homeResp.Header.Get("X-Frame-Options") != "DENY" ||
+		!strings.Contains(homeResp.Header.Get("Content-Security-Policy"), "script-src 'self'") ||
+		homeResp.Header.Get("X-Request-Id") == "" {
+		t.Fatalf("安全响应头或请求追踪头缺失: %+v", homeResp.Header)
+	}
+	if strings.Contains(string(homeBody), "style=") {
+		t.Fatalf("首页 HTML 不应含违反严格 CSP 的内联 style 属性")
+	}
+
+	// 2. 静态 CSS / JS 资源服务校验
+	for _, asset := range []struct {
+		path string
+		ct   string
+	}{
+		{"/static/app.css", "text/css"},
+		{"/static/app.js", "javascript"},
+	} {
+		ar, err := http.Get(srv.URL + asset.path)
+		if err != nil || ar.StatusCode != http.StatusOK {
+			t.Fatalf("静态资源 %s 访问失败: err=%v status=%v", asset.path, err, ar.Status)
+		}
+		_ = ar.Body.Close()
+		if !strings.Contains(ar.Header.Get("Content-Type"), asset.ct) {
+			t.Fatalf("静态资源 %s Content-Type 异常: %s", asset.path, ar.Header.Get("Content-Type"))
+		}
+	}
+
+	// 3. 登录页 / 统计页必须附带 Cache-Control: no-store
+	stu := newClientNoRedirect(t)
+	lResp, _ := stu.PostForm(srv.URL+"/login", url.Values{"username": {"student1"}, "password": {"Student123!"}})
+	_ = lResp.Body.Close()
+	statsResp, _ := stu.Get(srv.URL + "/stats")
+	_ = statsResp.Body.Close()
+	if !strings.Contains(statsResp.Header.Get("Cache-Control"), "no-store") {
+		t.Fatalf("个人统计页必须禁止缓存，实际 Cache-Control=%q", statsResp.Header.Get("Cache-Control"))
+	}
+
+	// 4. Go 1.25 CrossOriginProtection：伪造跨站 POST 被拦截为 403，/mcp 仍正常放行
+	csrfReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/practice/submit", strings.NewReader("question_id=1&answer=B"))
+	csrfReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	csrfReq.Header.Set("Sec-Fetch-Site", "cross-site")
+	csrfResp, err := http.DefaultClient.Do(csrfReq)
+	if err != nil {
+		t.Fatalf("发送 CSRF 测试请求失败: %v", err)
+	}
+	_ = csrfResp.Body.Close()
+	if csrfResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("跨站表单写请求应返回 403 Forbidden，实际: %d", csrfResp.StatusCode)
+	}
+
+	// 5. 未知路径返回样式化 404 HTML 页，未知 /api/* 返回 RFC 9457 404 Problem JSON
+	notFoundHTML, _ := http.Get(srv.URL + "/no-such-page")
+	_ = notFoundHTML.Body.Close()
+	if notFoundHTML.StatusCode != http.StatusNotFound || !strings.Contains(notFoundHTML.Header.Get("Content-Type"), "text/html") {
+		t.Fatalf("网页 404 响应异常: %d %s", notFoundHTML.StatusCode, notFoundHTML.Header.Get("Content-Type"))
+	}
+	notFoundAPI, _ := http.Get(srv.URL + "/api/no-such-endpoint")
+	_ = notFoundAPI.Body.Close()
+	if notFoundAPI.StatusCode != http.StatusNotFound || !strings.Contains(notFoundAPI.Header.Get("Content-Type"), "application/problem+json") {
+		t.Fatalf("API 404 应返回 RFC 9457 problem+json: %d %s", notFoundAPI.StatusCode, notFoundAPI.Header.Get("Content-Type"))
+	}
+}
+
+func TestRESTStandardsProblemDetailsETagAndOpenAPI(t *testing.T) {
+	srv, _, _, _ := setupTestServer(t)
+
+	// 1. /healthz 健康检查
+	hzResp, err := http.Get(srv.URL + "/healthz")
+	if err != nil || hzResp.StatusCode != http.StatusOK {
+		t.Fatalf("/healthz 异常: err=%v status=%v", err, hzResp.Status)
+	}
+	_ = hzResp.Body.Close()
+
+	// 2. /api/openapi.json 自描述规范
+	oaResp, _ := http.Get(srv.URL + "/api/openapi.json")
+	oaBody, _ := io.ReadAll(oaResp.Body)
+	_ = oaResp.Body.Close()
+	if oaResp.StatusCode != http.StatusOK || !strings.Contains(string(oaBody), `"3.1.0"`) {
+		t.Fatalf("OpenAPI 3.1.0 文档返回异常: %d", oaResp.StatusCode)
+	}
+
+	// 3. RFC 9457 参数校验错误
+	badResp, _ := http.Get(srv.URL + "/api/questions?q_type=INVALID&subject_id=-5")
+	badBody, _ := io.ReadAll(badResp.Body)
+	_ = badResp.Body.Close()
+	if badResp.StatusCode != http.StatusBadRequest || !strings.Contains(badResp.Header.Get("Content-Type"), "application/problem+json") {
+		t.Fatalf("非法查询应返回 400 application/problem+json: %d %s", badResp.StatusCode, badResp.Header.Get("Content-Type"))
+	}
+	var prob handler.ProblemDetail
+	if err := json.Unmarshal(badBody, &prob); err != nil || len(prob.InvalidParams) != 2 {
+		t.Fatalf("RFC 9457 ProblemDetail 解析或校验字段数异常: %+v err=%v", prob, err)
+	}
+
+	// 4. ETag 条件缓存与 304 Not Modified + 分页 Link 头
+	listResp, _ := http.Get(srv.URL + "/api/questions?limit=5&offset=5")
+	_ = listResp.Body.Close()
+	etag := listResp.Header.Get("ETag")
+	if listResp.Header.Get("X-Total-Count") != "12" || etag == "" || !strings.Contains(listResp.Header.Get("Link"), `rel="next"`) {
+		t.Fatalf("分页头或 ETag 缺失: %+v", listResp.Header)
+	}
+
+	req304, _ := http.NewRequest(http.MethodGet, srv.URL+"/api/questions?limit=5&offset=5", nil)
+	req304.Header.Set("If-None-Match", etag)
+	resp304, _ := http.DefaultClient.Do(req304)
+	_ = resp304.Body.Close()
+	if resp304.StatusCode != http.StatusNotModified {
+		t.Fatalf("命中 If-None-Match ETag 应返回 304，实际: %d", resp304.StatusCode)
+	}
+
+	// 5. /api/v1/subjects 与 /api/v1/questions/{id} 标准化信封
+	v1Sub, _ := http.Get(srv.URL + "/api/v1/subjects")
+	v1SubBody, _ := io.ReadAll(v1Sub.Body)
+	_ = v1Sub.Body.Close()
+	if v1Sub.StatusCode != http.StatusOK || !strings.Contains(string(v1SubBody), `"meta"`) {
+		t.Fatalf("/api/v1/subjects 异常: %d %s", v1Sub.StatusCode, v1SubBody)
+	}
+
+	v1DetailOK, _ := http.Get(srv.URL + "/api/v1/questions/1")
+	_ = v1DetailOK.Body.Close()
+	if v1DetailOK.StatusCode != http.StatusOK {
+		t.Fatalf("/api/v1/questions/1 应返回 200，实际: %d", v1DetailOK.StatusCode)
+	}
+
+	v1DetailMiss, _ := http.Get(srv.URL + "/api/v1/questions/999999")
+	_ = v1DetailMiss.Body.Close()
+	if v1DetailMiss.StatusCode != http.StatusNotFound || !strings.Contains(v1DetailMiss.Header.Get("Content-Type"), "application/problem+json") {
+		t.Fatalf("不存在题目详情应返回 404 Problem JSON: %d", v1DetailMiss.StatusCode)
+	}
 }

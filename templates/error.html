@@ -1,0 +1,14 @@
+{{define "content"}}
+<section class="card error-hero" aria-labelledby="error-page-title">
+  <div class="error-code">{{.ErrorCode}}</div>
+  <h1 id="error-page-title">{{.ErrorTitle}}</h1>
+  <p class="muted mb-md">{{.ErrorDetail}}</p>
+  <div class="row-wrap justify-center">
+    <a class="btn" href="/">返回公开题库首页</a>
+    <a class="btn btn-secondary" href="/practice">去逐题刷题</a>
+    {{if not .CurrentUser}}
+      <a class="btn btn-ghost" href="/login">登录 / 切换账号</a>
+    {{end}}
+  </div>
+</section>
+{{end}}

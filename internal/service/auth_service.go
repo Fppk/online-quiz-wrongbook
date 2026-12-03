@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -103,6 +104,40 @@ func (s *SessionStore) Delete(token string) {
 	s.mu.Lock()
 	delete(s.sessions, token)
 	s.mu.Unlock()
+}
+
+// PruneExpired 扫描并清理全部已过期的内存会话条目，返回本次清理数量。
+func (s *SessionStore) PruneExpired() int {
+	now := time.Now()
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	removed := 0
+	for tok, info := range s.sessions {
+		if now.After(info.ExpiresAt) {
+			delete(s.sessions, tok)
+			removed++
+		}
+	}
+	return removed
+}
+
+// StartCleanup 启动后台定时清理协程，随 ctx 取消自动优雅退出，防止过期会话长期滞留内存。
+func (s *SessionStore) StartCleanup(ctx context.Context, interval time.Duration) {
+	if interval <= 0 {
+		interval = 10 * time.Minute
+	}
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				s.PruneExpired()
+			}
+		}
+	}()
 }
 
 // AuthService 统一承载账号校验、加盐 SHA-256 摘要、冷启动初始化与 MCP 令牌签发鉴权。
