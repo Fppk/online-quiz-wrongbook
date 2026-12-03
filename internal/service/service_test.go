@@ -1,7 +1,9 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -163,6 +165,25 @@ func TestQuizServicePreValidationAndPracticeQueue(t *testing.T) {
 	psWrong, err := quizSvc.GetPracticeState(uid, 0, "", "wrong", 0, 0, "", "")
 	if err != nil || psWrong.TotalCount != 1 || psWrong.Question.ID != dtos[0].ID {
 		t.Fatalf("错题队列应精确定位第 1 题: %+v err=%v", psWrong, err)
+	}
+}
+
+func TestSampleQuestionsJSONImport10(t *testing.T) {
+	_, quizSvc, _ := setupServiceWithDB(t)
+	raw, err := os.ReadFile(filepath.Join("..", "..", "db", "sample_questions.json"))
+	if err != nil {
+		t.Fatalf("读取 sample_questions.json 失败: %v", err)
+	}
+	var items []model.ImportQuestionItem
+	if err := json.Unmarshal(raw, &items); err != nil {
+		t.Fatalf("解析 sample_questions.json 失败: %v", err)
+	}
+	if len(items) != 10 {
+		t.Fatalf("契约示例 JSON 应包含 10 道题目，实际: %d", len(items))
+	}
+	n, err := quizSvc.ValidateAndImportQuestions(items, model.QuestionStatusPublished)
+	if err != nil || n != 10 {
+		t.Fatalf("批量导入 10 道示例题目失败: count=%d err=%v", n, err)
 	}
 }
 
