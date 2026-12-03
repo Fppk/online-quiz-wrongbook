@@ -1,0 +1,51 @@
+{{define "content"}}
+<div class="card">
+  <h2>各科目刷题统计（视图 v_subject_stats）</h2>
+  {{if .Stats}}
+  <table>
+    <thead>
+      <tr><th>科目名称</th><th>总作答次数</th><th>答对次数</th><th>正确率</th></tr>
+    </thead>
+    <tbody>
+      {{range .Stats}}
+      <tr>
+        <td>{{.SubjectName}}</td>
+        <td>{{.TotalAttempts}}</td>
+        <td>{{.CorrectCount}}</td>
+        <td><strong>{{printf "%.1f" .AccuracyPct}}%</strong></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">暂无个人正式作答统计，请先进入逐题刷题。</p>
+  {{end}}
+</div>
+
+<div class="card">
+  <h3>个人 MCP（Model Context Protocol）访问令牌管理</h3>
+  <p class="muted">服务端库内仅存储令牌 SHA-256 摘要（<code>api_token_hash</code>）。凭此令牌可让 OpenCode、Harness、Workbuddy 等外部 AI 仅按本人身份只读讲解个人错题。</p>
+  <p>当前状态：{{if .HasAPIToken}}<span class="badge badge-pub">已配置访问令牌</span>{{else}}<span class="badge">尚未生成令牌</span>{{end}}</p>
+
+  <form action="/stats/token" method="POST" style="margin:12px 0;">
+    <button type="submit" class="btn">{{if .HasAPIToken}}重置并生成新 MCP 令牌{{else}}生成个人 MCP 访问令牌{{end}}</button>
+  </form>
+
+  {{if .GeneratedToken}}
+  <div class="alert alert-ok">
+    <strong>请立即复制您的明文 MCP 访问令牌（关闭或刷新本页后将不再展示）：</strong>
+    <pre>{{.GeneratedToken}}</pre>
+  </div>
+  <p class="muted">外部 MCP 客户端配置示例：</p>
+  <pre>{
+  "mcpServers": {
+    "quiz-wrong-book": {
+      "type": "http",
+      "url": "http://127.0.0.1:8080/mcp",
+      "headers": { "Authorization": "Bearer {{.GeneratedToken}}" }
+    }
+  }
+}</pre>
+  {{end}}
+</div>
+{{end}}

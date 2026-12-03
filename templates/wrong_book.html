@@ -1,0 +1,44 @@
+{{define "content"}}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+    <h2>个人待巩固错题本（ACTIVE）</h2>
+    <a class="btn btn-ok" href="/practice?mode=wrong">进入错题集中重刷</a>
+  </div>
+  <p class="muted">数据来自数据库视图 <code>v_user_wrong_questions</code>，重刷答对将由对称触发器自动消错为 MASTERED；若原题已被管理员下架，仅保留回顾。</p>
+</div>
+
+{{if .WrongItems}}
+{{range .WrongItems}}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <div>
+      <span class="badge">{{.SubjectName}}</span>
+      <span class="badge">{{.QType}}</span>
+      <span class="badge badge-arch">累计错 {{.WrongCount}} 次</span>
+      {{if eq .QuestionStatus "ARCHIVED"}}<span class="badge badge-arch">已下架，仅供回顾</span>{{end}}
+    </div>
+    <span class="muted">最近更新：{{.UpdatedAt}}</span>
+  </div>
+  <h3 style="margin-top:10px;">#{{.QuestionID}} {{.Stem}}</h3>
+  <p class="muted">
+    A. {{.OptionA}} ｜ B. {{.OptionB}}
+    {{if .OptionC}} ｜ C. {{.OptionC}}{{end}}
+    {{if .OptionD}} ｜ D. {{.OptionD}}{{end}}
+  </p>
+  <p>标准答案：<strong>{{.CorrectAnswer}}</strong> ｜ 解析：{{.Explanation}}</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;">
+    {{if eq .QuestionStatus "PUBLISHED"}}
+    <a class="btn btn-sm" href="/practice?mode=wrong&qid={{.QuestionID}}">重刷该题</a>
+    {{end}}
+    <form action="/wrong-book/{{.QuestionID}}/master" method="POST" style="margin:0;">
+      <button type="submit" class="btn btn-sm btn-secondary">标为已掌握</button>
+    </form>
+  </div>
+</div>
+{{end}}
+{{else}}
+<div class="card">
+  <p class="muted">当前暂无待巩固错题，继续去<a href="/practice">逐题刷题</a>吧！</p>
+</div>
+{{end}}
+{{end}}

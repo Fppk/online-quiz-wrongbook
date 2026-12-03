@@ -1,0 +1,91 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{.Title}} - 在线公开题库与个人错题刷题系统</title>
+<style>
+  :root {
+    --bg: #f5f7fb;
+    --card: #ffffff;
+    --primary: #1f4e79;
+    --primary-dark: #163a5c;
+    --accent: #2b7a78;
+    --danger: #b91c1c;
+    --ok: #15803d;
+    --text: #1e293b;
+    --muted: #64748b;
+    --border: #dbe2ea;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+  header { background: var(--primary); color: #fff; padding: 0 24px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+  .nav-wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; min-height: 58px; gap: 12px; }
+  .brand { font-weight: 700; font-size: 17px; letter-spacing: 0.5px; color: #fff; text-decoration: none; }
+  nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  nav a { color: #dbeafe; text-decoration: none; padding: 6px 12px; border-radius: 5px; font-size: 14px; }
+  nav a:hover, nav a.active { background: rgba(255,255,255,0.18); color: #fff; font-weight: 600; }
+  .user-bar { display: flex; align-items: center; gap: 10px; font-size: 13px; color: #e2e8f0; }
+  main { max-width: 1080px; margin: 24px auto; padding: 0 18px 48px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 20px 24px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(15,23,42,0.04); }
+  h1, h2, h3 { margin-top: 0; color: var(--primary-dark); }
+  .alert { padding: 10px 14px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; border-left: 4px solid; }
+  .alert-ok { background: #ecfdf5; border-color: var(--ok); color: #065f46; }
+  .alert-err { background: #fef2f2; border-color: var(--danger); color: #991b1b; }
+  .btn { display: inline-block; background: var(--primary); color: #fff; border: none; border-radius: 5px; padding: 8px 16px; font-size: 14px; cursor: pointer; text-decoration: none; }
+  .btn:hover { background: var(--primary-dark); }
+  .btn-secondary { background: #475569; }
+  .btn-danger { background: var(--danger); }
+  .btn-ok { background: var(--ok); }
+  .btn-sm { padding: 4px 10px; font-size: 13px; }
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 12px; font-size: 12px; background: #e2e8f0; color: #334155; font-weight: 600; }
+  .badge-pub { background: #dcfce7; color: #166534; }
+  .badge-arch { background: #fee2e2; color: #991b1b; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: #f8fafc; color: var(--primary-dark); font-weight: 600; }
+  input[type=text], input[type=password], select, textarea { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 5px; font-size: 14px; font-family: inherit; }
+  .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .option-item { display: block; padding: 10px 12px; margin: 8px 0; border: 1px solid var(--border); border-radius: 6px; background: #fafcff; cursor: pointer; }
+  .option-item:hover { border-color: var(--primary); background: #f0f6ff; }
+  pre { background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 6px; overflow-x: auto; font-size: 13px; }
+  .muted { color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="nav-wrap">
+    <a class="brand" href="/">在线公开题库与个人错题刷题系统</a>
+    <nav>
+      <a href="/" class="{{if eq .ActiveNav "index"}}active{{end}}">公开题库</a>
+      <a href="/practice" class="{{if eq .ActiveNav "practice"}}active{{end}}">逐题刷题</a>
+      {{if .CurrentUser}}
+      <a href="/wrong-book" class="{{if eq .ActiveNav "wrong"}}active{{end}}">个人错题本</a>
+      <a href="/stats" class="{{if eq .ActiveNav "stats"}}active{{end}}">统计与 MCP</a>
+      {{if eq .CurrentUser.Role "admin"}}
+      <a href="/admin" class="{{if eq .ActiveNav "admin"}}active{{end}}">管理后台</a>
+      {{end}}
+      {{else}}
+      <a href="/login" class="{{if eq .ActiveNav "auth"}}active{{end}}">登录 / 注册</a>
+      {{end}}
+    </nav>
+    <div class="user-bar">
+      {{if .CurrentUser}}
+        <span>{{.CurrentUser.Username}}（{{.CurrentUser.Role}}）</span>
+        <form action="/logout" method="POST" style="margin:0;">
+          <button type="submit" class="btn btn-sm btn-secondary">退出</button>
+        </form>
+      {{else}}
+        <span>公域游客试做模式</span>
+      {{end}}
+    </div>
+  </div>
+</header>
+<main>
+  {{if .Msg}}<div class="alert alert-ok">{{.Msg}}</div>{{end}}
+  {{if .ErrMsg}}<div class="alert alert-err">{{.ErrMsg}}</div>{{end}}
+  {{template "content" .}}
+</main>
+</body>
+</html>
+{{end}}

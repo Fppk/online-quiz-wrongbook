@@ -1,0 +1,22 @@
+{{define "content"}}
+<div class="form-row">
+  <div class="card">
+    <h2>用户登录</h2>
+    <form action="/login" method="POST">
+      <p><label class="muted">用户名</label><input type="text" name="username" required placeholder="输入账号"></p>
+      <p><label class="muted">口令</label><input type="password" name="password" required placeholder="输入口令"></p>
+      <button type="submit" class="btn">登录系统</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>注册学习者账号</h2>
+    <p class="muted">公开注册固定授予普通学习者角色（student）；用户名 3～32 位字母/数字/下划线，口令 6～64 字符。</p>
+    <form action="/register" method="POST">
+      <p><label class="muted">新用户名</label><input type="text" name="username" required pattern="[a-zA-Z0-9_]{3,32}" placeholder="如 student_2404"></p>
+      <p><label class="muted">设置口令</label><input type="password" name="password" required minlength="6" maxlength="64" placeholder="至少 6 个字符"></p>
+      <button type="submit" class="btn btn-ok">注册学习者账号</button>
+    </form>
+  </div>
+</div>
+{{end}}

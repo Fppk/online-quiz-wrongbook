@@ -1,0 +1,87 @@
+{{define "content"}}
+<div class="card">
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+    <h2>{{if eq .Mode "wrong"}}个人错题重刷模式{{else}}逐题刷题练习{{end}}</h2>
+    {{if .Question}}<span class="badge">第 {{.CurrentIndex}} / {{.TotalCount}} 题 · 题号 #{{.Question.ID}}</span>{{end}}
+  </div>
+  <form action="/practice" method="GET" class="form-row" style="align-items:end;margin-top:8px;">
+    <input type="hidden" name="mode" value="{{.Mode}}">
+    <div>
+      <label class="muted">科目过滤</label>
+      <select name="subject_id">
+        <option value="0">全部科目</option>
+        {{range .Subjects}}
+        <option value="{{.ID}}" {{if eq $.FilterSubjectID .ID}}selected{{end}}>{{.Name}}</option>
+        {{end}}
+      </select>
+    </div>
+    <div>
+      <label class="muted">题型过滤</label>
+      <select name="q_type">
+        <option value="">全部题型</option>
+        <option value="SINGLE" {{if eq .FilterType "SINGLE"}}selected{{end}}>单选题</option>
+        <option value="MULTI" {{if eq .FilterType "MULTI"}}selected{{end}}>多选题</option>
+        <option value="JUDGE" {{if eq .FilterType "JUDGE"}}selected{{end}}>判断题</option>
+      </select>
+    </div>
+    <div>
+      <button type="submit" class="btn">切换刷题队列</button>
+    </div>
+  </form>
+</div>
+
+{{if .Question}}
+<div class="card">
+  <p><span class="badge">{{.Question.SubjectName}}</span> <span class="badge">{{.Question.QType}}</span></p>
+  <h3>{{.Question.Stem}}</h3>
+
+  <form action="/practice/submit" method="POST">
+    <input type="hidden" name="question_id" value="{{.Question.ID}}">
+    <input type="hidden" name="subject_id" value="{{.FilterSubjectID}}">
+    <input type="hidden" name="q_type" value="{{.FilterType}}">
+    <input type="hidden" name="mode" value="{{.Mode}}">
+
+    {{if eq .Question.QType "MULTI"}}
+      <label class="option-item"><input type="checkbox" name="answer" value="A"> A. {{.Question.OptionA}}</label>
+      <label class="option-item"><input type="checkbox" name="answer" value="B"> B. {{.Question.OptionB}}</label>
+      {{if .Question.OptionC}}<label class="option-item"><input type="checkbox" name="answer" value="C"> C. {{.Question.OptionC}}</label>{{end}}
+      {{if .Question.OptionD}}<label class="option-item"><input type="checkbox" name="answer" value="D"> D. {{.Question.OptionD}}</label>{{end}}
+    {{else}}
+      <label class="option-item"><input type="radio" name="answer" value="A" required> A. {{.Question.OptionA}}</label>
+      <label class="option-item"><input type="radio" name="answer" value="B"> B. {{.Question.OptionB}}</label>
+      {{if .Question.OptionC}}<label class="option-item"><input type="radio" name="answer" value="C"> C. {{.Question.OptionC}}</label>{{end}}
+      {{if .Question.OptionD}}<label class="option-item"><input type="radio" name="answer" value="D"> D. {{.Question.OptionD}}</label>{{end}}
+    {{end}}
+
+    <div style="margin-top:16px;display:flex;gap:12px;flex-wrap:wrap;">
+      <button type="submit" class="btn">提交答案</button>
+      {{if gt .NextQID 0}}
+      <a class="btn btn-secondary" href="/practice?subject_id={{.FilterSubjectID}}&q_type={{.FilterType}}&mode={{.Mode}}&qid={{.NextQID}}">跳过 / 下一题</a>
+      {{end}}
+    </div>
+  </form>
+</div>
+
+{{if .SubmitResult}}
+<div class="card" style="border-left:5px solid {{if .SubmitResult.IsCorrect}}var(--ok){{else}}var(--danger){{end}};">
+  <h3>{{if .SubmitResult.IsCorrect}}回答正确{{else}}回答错误{{end}}</h3>
+  <p>你的答案：<strong>{{.SubmitResult.UserAnswer}}</strong> ｜ 标准答案：<strong>{{.SubmitResult.CorrectAnswer}}</strong></p>
+  <p>解析说明：{{if .SubmitResult.Explanation}}{{.SubmitResult.Explanation}}{{else}}暂无附加解析{{end}}</p>
+  <p class="muted">
+    {{if .SubmitResult.SavedToDB}}本次作答已写入个人流水，错题本状态已由数据库触发器自动同步。{{else}}当前处于公域游客试做模式，结果仅即时展示，未持久化入库。{{end}}
+  </p>
+  {{if gt .NextQID 0}}
+  <a class="btn btn-ok" href="/practice?subject_id={{.FilterSubjectID}}&q_type={{.FilterType}}&mode={{.Mode}}&qid={{.NextQID}}">继续下一题</a>
+  {{else}}
+  <span class="badge badge-pub">已是当前队列最后一题</span>
+  {{end}}
+</div>
+{{end}}
+
+{{else}}
+<div class="card">
+  <p class="muted">{{if eq .Mode "wrong"}}恭喜！当前没有待巩固的错题记录。{{else}}当前筛选条件下没有可练习的已上架题目，请先调整筛选或由管理员导入题库。{{end}}</p>
+  <a class="btn" href="/">返回公开题库目录</a>
+</div>
+{{end}}
+{{end}}

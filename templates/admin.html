@@ -1,0 +1,100 @@
+{{define "content"}}
+<div class="form-row">
+  <div class="card">
+    <h3>新增课程科目</h3>
+    <form action="/admin/subjects" method="POST">
+      <p><label class="muted">科目名称</label><input type="text" name="name" required placeholder="例如：操作系统"></p>
+      <p><label class="muted">科目简介</label><input type="text" name="description" placeholder="核心考查范围"></p>
+      <button type="submit" class="btn">创建科目</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h3>JSON 文件事务批量导题（≤ 2 MB / ≤ 500 题）</h3>
+    <p class="muted">入库前执行全量逐题预校验，任一题报错立即拒绝整批并准确提示第 N 题原因。</p>
+    <form action="/admin/questions/import" method="POST" enctype="multipart/form-data">
+      <p><input type="file" name="file" accept=".json,application/json" required></p>
+      <button type="submit" class="btn btn-ok">上传并批量导入</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h3>录入新题目</h3>
+  <form action="/admin/questions" method="POST">
+    <div class="form-row">
+      <div>
+        <label class="muted">所属科目</label>
+        <select name="subject_id" required>
+          {{range .Subjects}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+        </select>
+      </div>
+      <div>
+        <label class="muted">题型</label>
+        <select name="q_type" required>
+          <option value="SINGLE">单选题 (SINGLE)</option>
+          <option value="MULTI">多选题 (MULTI)</option>
+          <option value="JUDGE">判断题 (JUDGE，选项固定为正确/错误)</option>
+        </select>
+      </div>
+      <div>
+        <label class="muted">标准答案（如 B / ABC / A）</label>
+        <input type="text" name="correct_answer" required placeholder="A-D 组合">
+      </div>
+    </div>
+    <p><label class="muted">题干内容</label><textarea name="stem" rows="2" required></textarea></p>
+    <div class="form-row">
+      <div><label class="muted">选项 A</label><input type="text" name="option_a" required value="正确"></div>
+      <div><label class="muted">选项 B</label><input type="text" name="option_b" required value="错误"></div>
+      <div><label class="muted">选项 C（可选）</label><input type="text" name="option_c"></div>
+      <div><label class="muted">选项 D（可选）</label><input type="text" name="option_d"></div>
+    </div>
+    <p><label class="muted">答案解析</label><input type="text" name="explanation" placeholder="解析说明"></p>
+    <button type="submit" class="btn">录入并直接上架</button>
+  </form>
+</div>
+
+<div class="card">
+  <h3>全量题目治理（含 MCP 草稿与软上下架切换）</h3>
+  <form action="/admin" method="GET" class="form-row" style="align-items:end;max-width:460px;">
+    <div>
+      <select name="subject_id">
+        <option value="0">全部科目</option>
+        {{range .Subjects}}<option value="{{.ID}}" {{if eq $.FilterSubjectID .ID}}selected{{end}}>{{.Name}}</option>{{end}}
+      </select>
+    </div>
+    <div><button type="submit" class="btn btn-sm">筛选</button></div>
+  </form>
+  <table>
+    <thead>
+      <tr><th>ID</th><th>科目</th><th>题型</th><th>题干</th><th>答案</th><th>状态</th><th>软上下架操作</th></tr>
+    </thead>
+    <tbody>
+      {{range .Questions}}
+      <tr>
+        <td>#{{.ID}}</td>
+        <td>{{.SubjectName}}</td>
+        <td>{{.QType}}</td>
+        <td>{{.Stem}}</td>
+        <td><strong>{{.CorrectAnswer}}</strong></td>
+        <td>
+          {{if eq .Status "PUBLISHED"}}<span class="badge badge-pub">PUBLISHED</span>
+          {{else}}<span class="badge badge-arch">ARCHIVED</span>{{end}}
+        </td>
+        <td>
+          <form action="/admin/questions/{{.ID}}/status" method="POST" style="margin:0;">
+            {{if eq .Status "PUBLISHED"}}
+            <input type="hidden" name="status" value="ARCHIVED">
+            <button type="submit" class="btn btn-sm btn-danger">下架</button>
+            {{else}}
+            <input type="hidden" name="status" value="PUBLISHED">
+            <button type="submit" class="btn btn-sm btn-ok">审核上架</button>
+            {{end}}
+          </form>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+</div>
+{{end}}

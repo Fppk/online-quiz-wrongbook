@@ -1,0 +1,69 @@
+{{define "content"}}
+<div class="card">
+  <h2>公开题库目录与快速试做</h2>
+  <p class="muted">游客无需登录即可浏览已上架题目并进入逐题试做；登录学习者提交作答后将自动留存流水并触发个人错题闭环。</p>
+  <form action="/" method="GET" class="form-row" style="align-items:end;">
+    <div>
+      <label class="muted">按科目筛选</label>
+      <select name="subject_id">
+        <option value="0">全部科目</option>
+        {{range .Subjects}}
+        <option value="{{.ID}}" {{if eq $.FilterSubjectID .ID}}selected{{end}}>{{.Name}}（{{.PublishedCount}} 题）</option>
+        {{end}}
+      </select>
+    </div>
+    <div>
+      <label class="muted">按题型筛选</label>
+      <select name="q_type">
+        <option value="">全部题型</option>
+        <option value="SINGLE" {{if eq .FilterType "SINGLE"}}selected{{end}}>单选题 (SINGLE)</option>
+        <option value="MULTI" {{if eq .FilterType "MULTI"}}selected{{end}}>多选题 (MULTI)</option>
+        <option value="JUDGE" {{if eq .FilterType "JUDGE"}}selected{{end}}>判断题 (JUDGE)</option>
+      </select>
+    </div>
+    <div>
+      <button type="submit" class="btn">筛选题库</button>
+      <a class="btn btn-ok" href="/practice?subject_id={{.FilterSubjectID}}&q_type={{.FilterType}}">进入逐题刷题</a>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h3>科目概览（只读公开接口：<a href="/api/questions" target="_blank">/api/questions</a>）</h3>
+  <div class="form-row">
+    {{range .Subjects}}
+    <div style="border:1px solid var(--border);border-radius:6px;padding:12px;">
+      <strong>{{.Name}}</strong> <span class="badge badge-pub">{{.PublishedCount}} 题</span>
+      <p class="muted" style="margin:6px 0 8px;">{{.Description}}</p>
+      <a class="btn btn-sm" href="/practice?subject_id={{.ID}}">立即刷本科</a>
+    </div>
+    {{else}}
+    <p class="muted">暂无科目，请管理员登录后台录入或批量导入题库。</p>
+    {{end}}
+  </div>
+</div>
+
+<div class="card">
+  <h3>已上架题目预览（共 {{len .Questions}} 题）</h3>
+  {{if .Questions}}
+  <table>
+    <thead>
+      <tr><th>编号</th><th>科目</th><th>题型</th><th>题干摘要</th><th>操作</th></tr>
+    </thead>
+    <tbody>
+      {{range .Questions}}
+      <tr>
+        <td>#{{.ID}}</td>
+        <td>{{.SubjectName}}</td>
+        <td><span class="badge">{{.QType}}</span></td>
+        <td>{{.Stem}}</td>
+        <td><a class="btn btn-sm" href="/practice?subject_id={{$.FilterSubjectID}}&q_type={{$.FilterType}}&qid={{.ID}}">试做该题</a></td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="muted">当前筛选条件下暂无已上架题目。</p>
+  {{end}}
+</div>
+{{end}}
