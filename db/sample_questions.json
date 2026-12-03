@@ -1,0 +1,53 @@
+[
+  {
+    "subject": "软件工程",
+    "q_type": "SINGLE",
+    "stem": "以下哪种架构分层策略最有助于使核心业务逻辑与底层 SQLite 仓储实现彻底解耦？",
+    "option_a": "依赖倒置原则与仓储接口抽象",
+    "option_b": "在 HTML 模板内直接拼接 SQL 语句",
+    "option_c": "取消 service 层由路由直接访问表",
+    "option_d": "关闭数据库外键约束以减少报错",
+    "correct_answer": "A",
+    "explanation": "业务层依赖 dao.Store 抽象接口而非具体 SQLiteStore 实现，是典型的依赖倒置与仓储模式实践。"
+  },
+  {
+    "subject": "软件工程",
+    "q_type": "MULTI",
+    "stem": "按照 GB/T 8567—2006 软件文档质量度量准则，合格的设计文档应当具备以下哪些特性？",
+    "option_a": "完备性与正确性",
+    "option_b": "可追踪性与自说明性",
+    "option_c": "规范性与简明性",
+    "option_d": "与源码标识符完全脱节的虚构命名",
+    "correct_answer": "ABC",
+    "explanation": "GB/T 8567 要求软件文档具备完备、正确、简明、可追踪、自说明与规范六项核心质量特性。"
+  },
+  {
+    "subject": "软件工程",
+    "q_type": "JUDGE",
+    "stem": "数据库触发器 trg_auto_wrong_book 与 trg_auto_master_wrong 在同一张流水表写入后按 is_correct 条件对称联动维护错题本。",
+    "option_a": "正确",
+    "option_b": "错误",
+    "correct_answer": "A",
+    "explanation": "答错写 ACTIVE 并累加 wrong_count，重刷答对将原 ACTIVE 记录更新为 MASTERED，共同构成原子错题闭环。"
+  },
+  {
+    "subject": "数据库系统",
+    "q_type": "SINGLE",
+    "stem": "SQLite 在单文件并发读多写少 Web 场景下，配合 SetMaxOpenConns(1) 推荐开启的日志模式是？",
+    "option_a": "WAL（Write-Ahead Logging）模式",
+    "option_b": "禁用一切日志的 MEMORY 模式",
+    "option_c": "只读 IMMUTABLE 模式",
+    "option_d": "关闭文件锁的 NOLOCK 模式",
+    "correct_answer": "A",
+    "explanation": "WAL 模式可在单机场景下显著改善读写并行度并降低 SQLITE_BUSY 锁冲突概率。"
+  },
+  {
+    "subject": "数据库系统",
+    "q_type": "JUDGE",
+    "stem": "视图 v_user_wrong_questions 同时展示状态为 MASTERED 和 ACTIVE 的历史错题。",
+    "option_a": "正确",
+    "option_b": "错误",
+    "correct_answer": "B",
+    "explanation": "视图定义包含 WHERE wb.status = 'ACTIVE' 过滤条件，仅返回仍待巩固的错题。"
+  }
+]
