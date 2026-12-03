@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [v1.1.1] - 2026-12-03
+
+### Changed
+- Expanded `db/sample_questions.json` from 5 to 10 validated sample questions across 软件工程, 数据库系统, and 计算机网络 to align 1:1 with system test case `FT-10`.
+- Added `TestSampleQuestionsJSONImport10` verifying full transactional 10-question batch import.
+
 ## [v1.1.0] - 2026-12-03
 
 ### Added

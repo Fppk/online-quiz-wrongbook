@@ -31,6 +31,17 @@
     "explanation": "答错写 ACTIVE 并累加 wrong_count，重刷答对将原 ACTIVE 记录更新为 MASTERED，共同构成原子错题闭环。"
   },
   {
+    "subject": "软件工程",
+    "q_type": "SINGLE",
+    "stem": "当浏览器发起表单 POST 提交后，服务端返回哪一个 HTTP 重定向状态码可以强制浏览器改用幂等 GET 获取结果页并杜绝 F5 重复提交？",
+    "option_a": "301 Moved Permanently",
+    "option_b": "302 Found",
+    "option_c": "303 See Other",
+    "option_d": "307 Temporary Redirect",
+    "correct_answer": "C",
+    "explanation": "依据 RFC 9110 与 PRG 模式规范，303 See Other 明确规定客户端后续跳转请求应转为 GET 方法，从而避免刷新重放写请求。"
+  },
+  {
     "subject": "数据库系统",
     "q_type": "SINGLE",
     "stem": "SQLite 在单文件并发读多写少 Web 场景下，配合 SetMaxOpenConns(1) 推荐开启的日志模式是？",
@@ -49,5 +60,47 @@
     "option_b": "错误",
     "correct_answer": "B",
     "explanation": "视图定义包含 WHERE wb.status = 'ACTIVE' 过滤条件，仅返回仍待巩固的错题。"
+  },
+  {
+    "subject": "数据库系统",
+    "q_type": "MULTI",
+    "stem": "在关系数据库第三范式（3NF）规范化过程中，通常需要重点消除哪些设计缺陷？",
+    "option_a": "非原子重复组列以保证第一范式（1NF）",
+    "option_b": "非主属性对复合候选码的部分函数依赖",
+    "option_c": "非主属性对主键的传递函数依赖",
+    "option_d": "通过外键建立表间参照完整性",
+    "correct_answer": "ABC",
+    "explanation": "1NF 消除非原子列，2NF 消除部分依赖，3NF 消除非主属性对主键的传递依赖；外键约束是维持参照完整性的合理手段。"
+  },
+  {
+    "subject": "计算机网络",
+    "q_type": "SINGLE",
+    "stem": "依据 RFC 9457 标准，HTTP API 返回结构化机读错误详情时推荐使用的媒体类型是？",
+    "option_a": "text/plain",
+    "option_b": "application/problem+json",
+    "option_c": "application/x-www-form-urlencoded",
+    "option_d": "multipart/form-data",
+    "correct_answer": "B",
+    "explanation": "RFC 9457（替代 RFC 7807）规定使用 application/problem+json 携带 type、title、status、detail 等标准字段。"
+  },
+  {
+    "subject": "计算机网络",
+    "q_type": "MULTI",
+    "stem": "以下哪些 HTTP 响应头能够协同防范 XSS 跨站脚本、MIME 类型嗅探与点击劫持攻击？",
+    "option_a": "Content-Security-Policy: default-src 'self'; script-src 'self'",
+    "option_b": "X-Content-Type-Options: nosniff",
+    "option_c": "X-Frame-Options: DENY",
+    "option_d": "Access-Control-Allow-Origin: *",
+    "correct_answer": "ABC",
+    "explanation": "CSP 限制脚本与资源来源，nosniff 禁止浏览器嗅探 MIME，X-Frame-Options: DENY 阻断页面被恶意 iframe 嵌入。"
+  },
+  {
+    "subject": "计算机网络",
+    "q_type": "JUDGE",
+    "stem": "在条件 HTTP 请求中，客户端在请求头携带 If-None-Match 匹配服务端 ETag 成功时，服务端返回 304 Not Modified 且不重复传输响应体。",
+    "option_a": "正确",
+    "option_b": "错误",
+    "correct_answer": "A",
+    "explanation": "符合 RFC 9110 条件请求语义：资源未变更时仅返回 304 状态码与验证头，显著节省网络传输带宽。"
   }
 ]
