@@ -1,0 +1,55 @@
+name: Go CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Verify formatting
+        run: |
+          test -z "$(gofmt -l .)" || (echo "Unformatted files:" && gofmt -l . && exit 1)
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run go vet
+        run: |
+          if ls *.go >/dev/null 2>&1 || find internal -name '*.go' | grep -q .; then
+            go vet ./...
+          else
+            echo "Skeleton phase: no Go sources yet."
+          fi
+
+      - name: Run unit, integration, and race tests
+        run: |
+          if find . -name '*_test.go' | grep -q .; then
+            go test -race -count=1 -v -cover ./...
+          else
+            echo "No test files yet."
+          fi
+
+      - name: Run micro-benchmarks
+        run: |
+          if find internal/service -name '*_test.go' 2>/dev/null | grep -q .; then
+            go test -bench=. -benchmem ./internal/service
+          fi
+
+      - name: Verify cross-platform zero-CGO builds
+        run: |
+          if [ -f main.go ]; then
+            go build -o /tmp/quiz-app-linux .
+            GOOS=windows GOARCH=amd64 go build -o /tmp/quiz-app.exe .
+          fi

@@ -1,0 +1,18 @@
+# SQLite runtime database files
+data/
+*.db
+*.db-shm
+*.db-wal
+
+# Compiled binaries and build outputs
+quiz-app
+quiz-app.exe
+*.exe
+*.out
+coverage.out
+
+# Editor & OS temporary artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.bak
