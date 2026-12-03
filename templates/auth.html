@@ -1,22 +1,62 @@
 {{define "content"}}
-<div class="form-row">
-  <div class="card">
-    <h2>用户登录</h2>
-    <form action="/login" method="POST">
-      <p><label class="muted">用户名</label><input type="text" name="username" required placeholder="输入账号"></p>
-      <p><label class="muted">口令</label><input type="password" name="password" required placeholder="输入口令"></p>
-      <button type="submit" class="btn">登录系统</button>
-    </form>
-  </div>
+<div class="auth-wrap">
+  <section class="card" data-tabs aria-label="登录与注册">
+    <h1 class="mb-sm">账号登录与学习者注册</h1>
+    <p class="muted mb-md">登录后自动保存刷题记录、建立个人专属错题本并生成 MCP AI 辅导令牌。</p>
 
-  <div class="card">
-    <h2>注册学习者账号</h2>
-    <p class="muted">公开注册固定授予普通学习者角色（student）；用户名 3～32 位字母/数字/下划线，口令 6～64 字符。</p>
-    <form action="/register" method="POST">
-      <p><label class="muted">新用户名</label><input type="text" name="username" required pattern="[a-zA-Z0-9_]{3,32}" placeholder="如 student_2404"></p>
-      <p><label class="muted">设置口令</label><input type="password" name="password" required minlength="6" maxlength="64" placeholder="至少 6 个字符"></p>
-      <button type="submit" class="btn btn-ok">注册学习者账号</button>
-    </form>
-  </div>
+    <div class="tablist" role="tablist" aria-label="账号操作模式">
+      <button type="button" id="tab-login" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-login" data-hash="login">登录系统</button>
+      <button type="button" id="tab-register" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-register" tabindex="-1" data-hash="register">注册学习者账号</button>
+    </div>
+
+    <div id="panel-login" role="tabpanel" aria-labelledby="tab-login">
+      <form action="/login" method="POST" class="stack-md">
+        <div class="field">
+          <label for="login-username">用户名</label>
+          <input id="login-username" type="text" name="username" required autocomplete="username" placeholder="请输入 3~32 位用户名">
+        </div>
+        <div class="field">
+          <label for="login-password">登录口令</label>
+          <div class="input-group">
+            <input id="login-password" type="password" name="password" required autocomplete="current-password" placeholder="请输入登录口令">
+            <button type="button" class="input-addon-btn" data-toggle-pwd="login-password" aria-pressed="false" aria-label="切换密码可见性">显示</button>
+          </div>
+        </div>
+        <button type="submit" class="btn">立即登录</button>
+      </form>
+
+      {{if .DevMode}}
+      <div class="dev-banner">
+        <div class="row-between mb-sm">
+          <strong class="field-label">开发演示快捷填入（仅 dev 模式可见）</strong>
+          <span class="badge badge-primary">-mode=dev</span>
+        </div>
+        <div class="row-wrap">
+          <button type="button" class="btn btn-sm btn-secondary" data-fill-user="student1" data-fill-pass="Student123!">填入学生账号 (student1)</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-fill-user="admin" data-fill-pass="Admin123!">填入管理员账号 (admin)</button>
+        </div>
+      </div>
+      {{end}}
+    </div>
+
+    <div id="panel-register" role="tabpanel" aria-labelledby="tab-register" hidden>
+      <form action="/register" method="POST" class="stack-md">
+        <div class="field">
+          <label for="reg-username">设置用户名</label>
+          <input id="reg-username" type="text" name="username" required pattern="[a-zA-Z0-9_]{3,32}" autocomplete="username" aria-describedby="reg-user-hint" placeholder="例如：student_2404">
+          <span id="reg-user-hint" class="field-hint">仅支持 3～32 位英文字母、数字或下划线；公开注册固定分配“学习者”权限。</span>
+        </div>
+        <div class="field">
+          <label for="reg-password">设置口令</label>
+          <div class="input-group">
+            <input id="reg-password" type="password" name="password" required minlength="6" maxlength="64" autocomplete="new-password" aria-describedby="reg-pwd-hint" placeholder="至少 6 个字符">
+            <button type="button" class="input-addon-btn" data-toggle-pwd="reg-password" aria-pressed="false" aria-label="切换密码可见性">显示</button>
+          </div>
+          <span id="reg-pwd-hint" class="field-hint">长度需在 6～64 个字符之间，不能全为空白；服务端加随机盐 SHA-256 摘要存储。</span>
+        </div>
+        <button type="submit" class="btn btn-ok">创建学习者账号</button>
+      </form>
+    </div>
+  </section>
 </div>
 {{end}}

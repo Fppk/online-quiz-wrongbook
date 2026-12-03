@@ -1,100 +1,258 @@
 {{define "content"}}
-<div class="form-row">
-  <div class="card">
-    <h3>新增课程科目</h3>
-    <form action="/admin/subjects" method="POST">
-      <p><label class="muted">科目名称</label><input type="text" name="name" required placeholder="例如：操作系统"></p>
-      <p><label class="muted">科目简介</label><input type="text" name="description" placeholder="核心考查范围"></p>
-      <button type="submit" class="btn">创建科目</button>
-    </form>
-  </div>
-
-  <div class="card">
-    <h3>JSON 文件事务批量导题（≤ 2 MB / ≤ 500 题）</h3>
-    <p class="muted">入库前执行全量逐题预校验，任一题报错立即拒绝整批并准确提示第 N 题原因。</p>
-    <form action="/admin/questions/import" method="POST" enctype="multipart/form-data">
-      <p><input type="file" name="file" accept=".json,application/json" required></p>
-      <button type="submit" class="btn btn-ok">上传并批量导入</button>
-    </form>
-  </div>
-</div>
-
-<div class="card">
-  <h3>录入新题目</h3>
-  <form action="/admin/questions" method="POST">
-    <div class="form-row">
-      <div>
-        <label class="muted">所属科目</label>
-        <select name="subject_id" required>
-          {{range .Subjects}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
-        </select>
-      </div>
-      <div>
-        <label class="muted">题型</label>
-        <select name="q_type" required>
-          <option value="SINGLE">单选题 (SINGLE)</option>
-          <option value="MULTI">多选题 (MULTI)</option>
-          <option value="JUDGE">判断题 (JUDGE，选项固定为正确/错误)</option>
-        </select>
-      </div>
-      <div>
-        <label class="muted">标准答案（如 B / ABC / A）</label>
-        <input type="text" name="correct_answer" required placeholder="A-D 组合">
-      </div>
-    </div>
-    <p><label class="muted">题干内容</label><textarea name="stem" rows="2" required></textarea></p>
-    <div class="form-row">
-      <div><label class="muted">选项 A</label><input type="text" name="option_a" required value="正确"></div>
-      <div><label class="muted">选项 B</label><input type="text" name="option_b" required value="错误"></div>
-      <div><label class="muted">选项 C（可选）</label><input type="text" name="option_c"></div>
-      <div><label class="muted">选项 D（可选）</label><input type="text" name="option_d"></div>
-    </div>
-    <p><label class="muted">答案解析</label><input type="text" name="explanation" placeholder="解析说明"></p>
-    <button type="submit" class="btn">录入并直接上架</button>
-  </form>
-</div>
-
-<div class="card">
-  <h3>全量题目治理（含 MCP 草稿与软上下架切换）</h3>
-  <form action="/admin" method="GET" class="form-row" style="align-items:end;max-width:460px;">
+<section class="card" data-tabs aria-label="题库管理后台控制台">
+  <div class="row-between mb-sm">
     <div>
-      <select name="subject_id">
-        <option value="0">全部科目</option>
-        {{range .Subjects}}<option value="{{.ID}}" {{if eq $.FilterSubjectID .ID}}selected{{end}}>{{.Name}}</option>{{end}}
-      </select>
+      <h1>题库治理与管理控制台</h1>
+      <p class="muted">支持题目软上下架（完整保护历史错题外键）、智能防错单题录入、事务批量 JSON 导题及科目维护。</p>
     </div>
-    <div><button type="submit" class="btn btn-sm">筛选</button></div>
-  </form>
-  <table>
-    <thead>
-      <tr><th>ID</th><th>科目</th><th>题型</th><th>题干</th><th>答案</th><th>状态</th><th>软上下架操作</th></tr>
-    </thead>
-    <tbody>
-      {{range .Questions}}
-      <tr>
-        <td>#{{.ID}}</td>
-        <td>{{.SubjectName}}</td>
-        <td>{{.QType}}</td>
-        <td>{{.Stem}}</td>
-        <td><strong>{{.CorrectAnswer}}</strong></td>
-        <td>
-          {{if eq .Status "PUBLISHED"}}<span class="badge badge-pub">PUBLISHED</span>
-          {{else}}<span class="badge badge-arch">ARCHIVED</span>{{end}}
-        </td>
-        <td>
-          <form action="/admin/questions/{{.ID}}/status" method="POST" style="margin:0;">
-            {{if eq .Status "PUBLISHED"}}
-            <input type="hidden" name="status" value="ARCHIVED">
-            <button type="submit" class="btn btn-sm btn-danger">下架</button>
-            {{else}}
-            <input type="hidden" name="status" value="PUBLISHED">
-            <button type="submit" class="btn btn-sm btn-ok">审核上架</button>
-            {{end}}
-          </form>
-        </td>
-      </tr>
-      {{end}}
-    </tbody>
-  </table>
-</div>
+    <span class="badge badge-primary">当前共筛选 {{len .Questions}} 题</span>
+  </div>
+
+  <div class="tablist" role="tablist" aria-label="管理后台功能分组">
+    <button type="button" id="tab-manage" class="tab-btn" role="tab" aria-selected="true" aria-controls="panel-manage" data-hash="manage">题目审核与上下架</button>
+    <button type="button" id="tab-create" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-create" tabindex="-1" data-hash="create">录入新题目</button>
+    <button type="button" id="tab-import" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-import" tabindex="-1" data-hash="import">JSON 批量导题</button>
+    <button type="button" id="tab-subjects" class="tab-btn" role="tab" aria-selected="false" aria-controls="panel-subjects" tabindex="-1" data-hash="subjects">课程科目管理</button>
+  </div>
+
+  <!-- 面板 1：题目治理与审核 -->
+  <div id="panel-manage" role="tabpanel" aria-labelledby="tab-manage">
+    <div class="row-between mb-md">
+      <div class="filter-pills" role="navigation" aria-label="按状态快速筛选">
+        <a class="filter-pill{{if eq .FilterStatus ""}} is-active{{end}}" href="/admin?subject_id={{.FilterSubjectID}}&q={{.SearchQuery}}#manage">全部状态</a>
+        <a class="filter-pill{{if eq .FilterStatus "PUBLISHED"}} is-active{{end}}" href="/admin?subject_id={{.FilterSubjectID}}&status=PUBLISHED&q={{.SearchQuery}}#manage">已上架</a>
+        <a class="filter-pill{{if eq .FilterStatus "ARCHIVED"}} is-active{{end}}" href="/admin?subject_id={{.FilterSubjectID}}&status=ARCHIVED&q={{.SearchQuery}}#manage">草稿 / 已下架</a>
+      </div>
+    </div>
+
+    <form action="/admin" method="GET" class="form-grid form-grid-end mb-md">
+      <input type="hidden" name="status" value="{{.FilterStatus}}">
+      <div class="field">
+        <label for="adm-filter-sub">按科目筛选</label>
+        <select id="adm-filter-sub" name="subject_id" data-auto-submit="1">
+          <option value="0">全部科目</option>
+          {{range .Subjects}}
+          <option value="{{.ID}}" {{if eq $.FilterSubjectID .ID}}selected{{end}}>{{.Name}}</option>
+          {{end}}
+        </select>
+      </div>
+      <div class="field">
+        <label for="adm-filter-q">题干 / 解析搜索</label>
+        <input id="adm-filter-q" type="search" name="q" value="{{.SearchQuery}}" placeholder="搜索题干关键字...">
+      </div>
+      <div class="row-wrap">
+        <button type="submit" class="btn">检索题目</button>
+        {{if or (gt .FilterSubjectID 0) (ne .FilterStatus "") (ne .SearchQuery "")}}
+        <a class="btn btn-secondary" href="/admin#manage">重置</a>
+        {{end}}
+      </div>
+    </form>
+
+    {{if .Questions}}
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">ID</th>
+            <th scope="col">科目</th>
+            <th scope="col">题型</th>
+            <th scope="col">题干内容</th>
+            <th scope="col">标准答案</th>
+            <th scope="col">当前状态</th>
+            <th scope="col">审核 / 软上下架</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Questions}}
+          <tr>
+            <td class="mono col-nowrap">#{{.ID}}</td>
+            <td class="col-nowrap">{{.SubjectName}}</td>
+            <td class="col-nowrap"><span class="badge">{{qTypeLabel .QType}}</span></td>
+            <td class="stem-cell">{{.Stem}}</td>
+            <td class="mono col-nowrap"><strong>{{.CorrectAnswer}}</strong></td>
+            <td class="col-nowrap">
+              {{if eq .Status "PUBLISHED"}}
+                <span class="badge badge-pub">{{statusLabel .Status}}</span>
+              {{else}}
+                <span class="badge badge-arch">{{statusLabel .Status}}</span>
+              {{end}}
+            </td>
+            <td class="col-nowrap">
+              {{if eq .Status "PUBLISHED"}}
+              <form action="/admin/questions/{{.ID}}/status" method="POST" class="inline-form" data-confirm="确认下架第 #{{.ID}} 题吗？下架后公域目录将隐藏此题，历史作答与错题回顾记录仍完整保留。">
+                <input type="hidden" name="status" value="ARCHIVED">
+                <button type="submit" class="btn btn-sm btn-danger">下架</button>
+              </form>
+              {{else}}
+              <form action="/admin/questions/{{.ID}}/status" method="POST" class="inline-form">
+                <input type="hidden" name="status" value="PUBLISHED">
+                <button type="submit" class="btn btn-sm btn-ok">审核上架</button>
+              </form>
+              {{end}}
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <div class="alert alert-info">
+      <span>当前筛选条件下没有符合的题目记录。</span>
+    </div>
+    {{end}}
+  </div>
+
+  <!-- 面板 2：单题智能录入（题型自适应选项与答案选择器） -->
+  <div id="panel-create" role="tabpanel" aria-labelledby="tab-create" hidden>
+    <h2 class="mb-sm">录入新试题（录入即校验并上架）</h2>
+    <p class="muted mb-md">切换题型时，选项框与标准答案勾选器会自动适配规则：判断题自动锁定 A=正确、B=错误。</p>
+
+    <form id="admin-create-form" action="/admin/questions" method="POST" class="stack-md">
+      <div class="form-grid">
+        <div class="field">
+          <label for="admin-q-sub">所属科目</label>
+          <select id="admin-q-sub" name="subject_id" required>
+            {{range .Subjects}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+          </select>
+        </div>
+        <div class="field">
+          <label for="admin-q-type">题目类型</label>
+          <select id="admin-q-type" name="q_type" required>
+            <option value="SINGLE">单选题 (SINGLE)</option>
+            <option value="MULTI">多选题 (MULTI)</option>
+            <option value="JUDGE">判断题 (JUDGE)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="admin-stem">题干内容</label>
+        <textarea id="admin-stem" name="stem" rows="3" required placeholder="请输入清晰准确的纯文本题干..."></textarea>
+      </div>
+
+      <div class="form-grid form-grid-2col">
+        <div class="field">
+          <label for="admin-opt-a">选项 A（必填）</label>
+          <input id="admin-opt-a" type="text" name="option_a" required placeholder="输入选项 A 内容">
+        </div>
+        <div class="field">
+          <label for="admin-opt-b">选项 B（必填）</label>
+          <input id="admin-opt-b" type="text" name="option_b" required placeholder="输入选项 B 内容">
+        </div>
+        <div id="admin-opt-c-wrap" class="field">
+          <label for="admin-opt-c">选项 C（可选）</label>
+          <input id="admin-opt-c" type="text" name="option_c" placeholder="输入选项 C 内容">
+        </div>
+        <div id="admin-opt-d-wrap" class="field">
+          <label for="admin-opt-d">选项 D（可选）</label>
+          <input id="admin-opt-d" type="text" name="option_d" placeholder="输入选项 D 内容">
+        </div>
+      </div>
+
+      <div class="form-grid form-grid-2col form-grid-end">
+        <div class="field">
+          <span class="field-label">点选标准答案（与右侧文本框实时同步）</span>
+          <div class="answer-picker">
+            <label class="answer-chip"><input type="checkbox" data-ans-letter="A"> A</label>
+            <label class="answer-chip"><input type="checkbox" data-ans-letter="B"> B</label>
+            <label id="ans-chip-C" class="answer-chip"><input type="checkbox" data-ans-letter="C"> C</label>
+            <label id="ans-chip-D" class="answer-chip"><input type="checkbox" data-ans-letter="D"> D</label>
+          </div>
+        </div>
+        <div class="field">
+          <label for="admin-correct-answer">标准答案文本</label>
+          <input id="admin-correct-answer" type="text" name="correct_answer" required placeholder="单选如 B / 多选如 ABC / 判断 A 或 B">
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="admin-exp">答案解析说明</label>
+        <textarea id="admin-exp" name="explanation" rows="2" placeholder="可选：补充考点解析或易错点提示，便于刷题后及时复习"></textarea>
+      </div>
+
+      <button type="submit" class="btn">校验并直接上架</button>
+    </form>
+  </div>
+
+  <!-- 面板 3：JSON 文件事务批量导题 -->
+  <div id="panel-import" role="tabpanel" aria-labelledby="tab-import" hidden>
+    <h2 class="mb-sm">JSON 批量事务导题（≤ 2 MB / ≤ 500 题）</h2>
+    <p class="muted mb-md">上传后系统先逐题校验格式与选项完整性，任一题异常立即整批拒绝并精准提示「第 N 题校验失败原因」，通过后在单个数据库事务内原子入库。</p>
+
+    <form action="/admin/questions/import" method="POST" enctype="multipart/form-data" class="stack-md mb-md">
+      <div id="json-dropzone" class="dropzone">
+        <div class="stack-sm">
+          <label for="import-json-file" class="field-label">选择或拖拽导题 JSON 文件</label>
+          <input id="import-json-file" type="file" name="file" accept=".json,application/json" required>
+          <p id="import-file-info" class="muted">支持拖拽或点击选择 .json 文件（≤ 2 MB / ≤ 500 题）</p>
+        </div>
+      </div>
+      <div>
+        <button type="submit" class="btn btn-ok">校验并事务导入</button>
+      </div>
+    </form>
+
+    <div class="stack-sm">
+      <span class="field-label">标准导题 JSON 数组格式示例（参考 <code class="mono">db/sample_questions.json</code>）：</span>
+      <div class="code-box">
+        <div class="code-header">
+          <span class="code-lang">sample_questions.json</span>
+          <button type="button" class="btn btn-sm btn-secondary" data-copy-target="import-sample-json">复制示例 JSON</button>
+        </div>
+        <pre id="import-sample-json">[
+  {
+    "subject": "软件工程",
+    "q_type": "SINGLE",
+    "stem": "以下哪种设计模式最适合根据题型动态切换判分算法？",
+    "option_a": "单例模式",
+    "option_b": "策略模式",
+    "option_c": "外观模式",
+    "option_d": "原型模式",
+    "correct_answer": "B",
+    "explanation": "策略模式将不同题型的判分算法封装为可互换策略，符合开闭原则。"
+  }
+]</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- 面板 4：课程科目管理 -->
+  <div id="panel-subjects" role="tabpanel" aria-labelledby="tab-subjects" hidden>
+    <div class="form-grid">
+      <div>
+        <h2 class="mb-sm">新增课程科目</h2>
+        <form action="/admin/subjects" method="POST" class="stack-md">
+          <div class="field">
+            <label for="sub-name">科目名称</label>
+            <input id="sub-name" type="text" name="name" required placeholder="例如：操作系统">
+          </div>
+          <div class="field">
+            <label for="sub-desc">科目简介</label>
+            <textarea id="sub-desc" name="description" rows="2" placeholder="简述该科目的核心知识范围"></textarea>
+          </div>
+          <button type="submit" class="btn">创建科目</button>
+        </form>
+      </div>
+      <div>
+        <h2 class="mb-sm">已有科目概览（共 {{len .Subjects}} 科）</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th scope="col">ID</th><th scope="col">科目名称</th><th scope="col">已上架题数</th></tr>
+            </thead>
+            <tbody>
+              {{range .Subjects}}
+              <tr>
+                <td class="mono">#{{.ID}}</td>
+                <td><strong>{{.Name}}</strong></td>
+                <td><span class="badge badge-pub">{{.PublishedCount}} 题</span></td>
+              </tr>
+              {{end}}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
 {{end}}

@@ -1,44 +1,84 @@
 {{define "content"}}
-<div class="card">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-    <h2>个人待巩固错题本（ACTIVE）</h2>
-    <a class="btn btn-ok" href="/practice?mode=wrong">进入错题集中重刷</a>
+<section class="card" aria-labelledby="wrongbook-heading">
+  <div class="row-between mb-sm">
+    <div>
+      <h1 id="wrongbook-heading">个人待巩固错题本</h1>
+      <p class="muted">答错自动收录、重刷答对自动消错（数据库触发器闭环维护）；支持先隐藏答案回想后再展开核对解析。</p>
+    </div>
+    <a class="btn btn-ok" href="/practice?mode=wrong">进入错题集中重刷 ({{.ActiveWrongCount}})</a>
   </div>
-  <p class="muted">数据来自数据库视图 <code>v_user_wrong_questions</code>，重刷答对将由对称触发器自动消错为 MASTERED；若原题已被管理员下架，仅保留回顾。</p>
-</div>
+
+  <form action="/wrong-book" method="GET" class="form-grid form-grid-end mt-md">
+    <div class="field">
+      <label for="wb-subject">按科目筛选</label>
+      <select id="wb-subject" name="subject" data-auto-submit="1">
+        <option value="">全部科目</option>
+        {{range .Subjects}}
+        <option value="{{.Name}}" {{if eq $.FilterWrongSubject .Name}}selected{{end}}>{{.Name}}</option>
+        {{end}}
+      </select>
+    </div>
+    <div class="field">
+      <label for="wb-search">搜索错题关键字</label>
+      <input id="wb-search" type="search" name="q" value="{{.SearchQuery}}" placeholder="搜索题干或解析关键字...">
+    </div>
+    <div class="row-wrap">
+      <button type="submit" class="btn">筛选错题</button>
+      {{if or (ne .FilterWrongSubject "") (ne .SearchQuery "")}}
+      <a class="btn btn-secondary" href="/wrong-book">显示全部</a>
+      {{end}}
+    </div>
+  </form>
+</section>
 
 {{if .WrongItems}}
-{{range .WrongItems}}
-<div class="card">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-    <div>
-      <span class="badge">{{.SubjectName}}</span>
-      <span class="badge">{{.QType}}</span>
-      <span class="badge badge-arch">累计错 {{.WrongCount}} 次</span>
-      {{if eq .QuestionStatus "ARCHIVED"}}<span class="badge badge-arch">已下架，仅供回顾</span>{{end}}
+  {{range .WrongItems}}
+  <article class="card">
+    <div class="row-between mb-sm">
+      <div class="row-wrap">
+        <span class="badge badge-primary">{{.SubjectName}}</span>
+        <span class="badge">{{qTypeLabel .QType}}</span>
+        <span class="badge badge-arch">累计错 {{.WrongCount}} 次</span>
+        {{if eq .QuestionStatus "ARCHIVED"}}<span class="badge badge-warn">原题已下架 · 仅供回顾</span>{{end}}
+      </div>
+      <span class="muted">最近出错：{{.UpdatedAt}}</span>
     </div>
-    <span class="muted">最近更新：{{.UpdatedAt}}</span>
-  </div>
-  <h3 style="margin-top:10px;">#{{.QuestionID}} {{.Stem}}</h3>
-  <p class="muted">
-    A. {{.OptionA}} ｜ B. {{.OptionB}}
-    {{if .OptionC}} ｜ C. {{.OptionC}}{{end}}
-    {{if .OptionD}} ｜ D. {{.OptionD}}{{end}}
-  </p>
-  <p>标准答案：<strong>{{.CorrectAnswer}}</strong> ｜ 解析：{{.Explanation}}</p>
-  <div style="display:flex;gap:10px;flex-wrap:wrap;">
-    {{if eq .QuestionStatus "PUBLISHED"}}
-    <a class="btn btn-sm" href="/practice?mode=wrong&qid={{.QuestionID}}">重刷该题</a>
-    {{end}}
-    <form action="/wrong-book/{{.QuestionID}}/master" method="POST" style="margin:0;">
-      <button type="submit" class="btn btn-sm btn-secondary">标为已掌握</button>
-    </form>
-  </div>
-</div>
-{{end}}
+
+    <h3>#{{.QuestionID}} {{.Stem}}</h3>
+
+    <div class="wrong-options-grid">
+      <div class="wrong-opt-pill"><strong>A.</strong> {{.OptionA}}</div>
+      <div class="wrong-opt-pill"><strong>B.</strong> {{.OptionB}}</div>
+      {{if .OptionC}}<div class="wrong-opt-pill"><strong>C.</strong> {{.OptionC}}</div>{{end}}
+      {{if .OptionD}}<div class="wrong-opt-pill"><strong>D.</strong> {{.OptionD}}</div>{{end}}
+    </div>
+
+    <details class="answer-reveal">
+      <summary>点击展开标准答案与解析（主动回忆后再核对）</summary>
+      <p><strong>标准答案：</strong><span class="mono">{{.CorrectAnswer}}</span></p>
+      <p><strong>解析说明：</strong>{{if .Explanation}}{{.Explanation}}{{else}}暂无附加文字解析。{{end}}</p>
+    </details>
+
+    <div class="row-wrap">
+      {{if eq .QuestionStatus "PUBLISHED"}}
+        <a class="btn btn-sm" href="/practice?mode=wrong&qid={{.QuestionID}}">重刷该题</a>
+      {{end}}
+      <form action="/wrong-book/{{.QuestionID}}/master" method="POST" class="inline-form" data-confirm="确认将第 #{{.QuestionID}} 题手动标记为“已掌握”并移出待巩固错题队列吗？">
+        <button type="submit" class="btn btn-sm btn-secondary">标为已掌握</button>
+      </form>
+    </div>
+  </article>
+  {{end}}
 {{else}}
-<div class="card">
-  <p class="muted">当前暂无待巩固错题，继续去<a href="/practice">逐题刷题</a>吧！</p>
-</div>
+<section class="card">
+  <h2>暂无待巩固错题</h2>
+  <p class="muted">{{if or (ne .FilterWrongSubject "") (ne .SearchQuery "")}}当前筛选条件下未找到匹配错题，可点击“显示全部”查看全部记录。{{else}}当前所有做过的题目均已掌握，快去公开题库练习更多新题吧！{{end}}</p>
+  <div class="row-wrap mt-sm">
+    <a class="btn" href="/practice">前往逐题刷题</a>
+    {{if or (ne .FilterWrongSubject "") (ne .SearchQuery "")}}
+    <a class="btn btn-secondary" href="/wrong-book">显示全部错题</a>
+    {{end}}
+  </div>
+</section>
 {{end}}
 {{end}}

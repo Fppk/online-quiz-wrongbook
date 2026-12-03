@@ -20,10 +20,21 @@ const MaxBatchImportQuestions = 500
 type PracticeState struct {
 	Mode         string                  // 当前练习模式："all"（全部题库）或 "wrong"（个人错题重刷）
 	Question     *model.Question         // 当前正在作答或回显结果的题目（队列为空时 nil）
+	PrevQID      int64                   // 队列中上一道题目的 ID，首题固定为 0
 	NextQID      int64                   // 队列中下一道题目的 ID，末题固定为 0
+	QueueIDs     []int64                 // 当前队列有序题号列表，供交互式答题卡直跳使用
 	TotalCount   int                     // 当前筛选条件下可练习题目总数
 	CurrentIndex int                     // 当前题在队列中的 1-based 序号
 	SubmitResult *model.SubmitResultView // 非 nil 时表示 PRG 重定向后的判分反馈结果
+}
+
+// StatsSummary 汇总学习者全局作答统计 KPI 指标。
+type StatsSummary struct {
+	TotalAttempts    int     // 累计正式作答次数
+	TotalCorrect     int     // 累计答对次数
+	OverallAccuracy  float64 // 综合正确率百分比（0.0~100.0）
+	ActiveWrongCount int     // 当前待巩固错题数
+	SubjectCount     int     // 已参与练习科目数
 }
 
 // QuizService 封装除认证以外全部核心领域业务流程。
@@ -109,8 +120,15 @@ func (s *QuizService) GetPracticeState(
 	current := queue[idx]
 	state.Question = &current
 	state.CurrentIndex = idx + 1
+	if idx > 0 {
+		state.PrevQID = queue[idx-1].ID
+	}
 	if idx+1 < len(queue) {
 		state.NextQID = queue[idx+1].ID
+	}
+	state.QueueIDs = make([]int64, 0, len(queue))
+	for _, item := range queue {
+		state.QueueIDs = append(state.QueueIDs, item.ID)
 	}
 
 	state.SubmitResult = s.resolveSubmitResult(userID, &current, recordID, guestAns, guestOK)
@@ -403,4 +421,73 @@ func normalizeOptionalQType(qType string) string {
 	default:
 		return ""
 	}
+}
+
+// FilterQuestionsByKeyword 与按关键字/状态筛选题目列表，保持原有切片顺序。
+// 不扩展 DAO 接口，纯内存过滤支撑首页目录与管理后台即时检索。
+func FilterQuestionsByKeyword(list []model.Question, status, keyword string) []model.Question {
+	normStatus := strings.ToUpper(strings.TrimSpace(status))
+	if normStatus != model.QuestionStatusPublished && normStatus != model.QuestionStatusArchived {
+		normStatus = ""
+	}
+	kw := strings.ToLower(strings.TrimSpace(keyword))
+	if normStatus == "" && kw == "" {
+		return list
+	}
+	out := make([]model.Question, 0, len(list))
+	for _, q := range list {
+		if normStatus != "" && q.Status != normStatus {
+			continue
+		}
+		if kw != "" {
+			stem := strings.ToLower(q.Stem)
+			sub := strings.ToLower(q.SubjectName)
+			exp := strings.ToLower(q.Explanation)
+			if !strings.Contains(stem, kw) && !strings.Contains(sub, kw) && !strings.Contains(exp, kw) {
+				continue
+			}
+		}
+		out = append(out, q)
+	}
+	return out
+}
+
+// FilterWrongItems 按科目名称与关键字过滤个人待巩固错题列表。
+func FilterWrongItems(items []model.WrongQuestionItem, subjectName, keyword string) []model.WrongQuestionItem {
+	sub := strings.TrimSpace(subjectName)
+	kw := strings.ToLower(strings.TrimSpace(keyword))
+	if sub == "" && kw == "" {
+		return items
+	}
+	out := make([]model.WrongQuestionItem, 0, len(items))
+	for _, it := range items {
+		if sub != "" && it.SubjectName != sub {
+			continue
+		}
+		if kw != "" {
+			if !strings.Contains(strings.ToLower(it.Stem), kw) &&
+				!strings.Contains(strings.ToLower(it.SubjectName), kw) &&
+				!strings.Contains(strings.ToLower(it.Explanation), kw) {
+				continue
+			}
+		}
+		out = append(out, it)
+	}
+	return out
+}
+
+// ComputeStatsSummary 从分科目统计聚合出学习者总体练习 KPI 概览。
+func ComputeStatsSummary(stats []model.SubjectStat, activeWrongCount int) StatsSummary {
+	summary := StatsSummary{
+		ActiveWrongCount: activeWrongCount,
+		SubjectCount:     len(stats),
+	}
+	for _, st := range stats {
+		summary.TotalAttempts += st.TotalAttempts
+		summary.TotalCorrect += st.CorrectCount
+	}
+	if summary.TotalAttempts > 0 {
+		summary.OverallAccuracy = float64(summary.TotalCorrect) * 100.0 / float64(summary.TotalAttempts)
+	}
+	return summary
 }

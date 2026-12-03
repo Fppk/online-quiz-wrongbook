@@ -1,87 +1,209 @@
 {{define "content"}}
-<div class="card">
-  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-    <h2>{{if eq .Mode "wrong"}}个人错题重刷模式{{else}}逐题刷题练习{{end}}</h2>
-    {{if .Question}}<span class="badge">第 {{.CurrentIndex}} / {{.TotalCount}} 题 · 题号 #{{.Question.ID}}</span>{{end}}
+<section class="card" aria-label="刷题模式与队列切换">
+  <div class="row-between mb-sm">
+    <div class="row-wrap">
+      <h1>{{if eq .Mode "wrong"}}个人错题重刷队列{{else}}逐题刷题练习{{end}}</h1>
+      {{if .CurrentUser}}
+      <div class="filter-pills" role="navigation" aria-label="切换练习模式">
+        <a class="filter-pill{{if ne .Mode "wrong"}} is-active{{end}}" href="/practice?subject_id={{.FilterSubjectID}}&q_type={{.FilterType}}&mode=all">全部公开题库</a>
+        <a class="filter-pill{{if eq .Mode "wrong"}} is-active{{end}}" href="/practice?subject_id={{.FilterSubjectID}}&q_type={{.FilterType}}&mode=wrong">仅练个人错题 ({{.ActiveWrongCount}})</a>
+      </div>
+      {{end}}
+    </div>
+    {{if .Question}}
+      <span class="badge badge-primary">第 {{.CurrentIndex}} / {{.TotalCount}} 题 · #{{.Question.ID}}</span>
+    {{end}}
   </div>
-  <form action="/practice" method="GET" class="form-row" style="align-items:end;margin-top:8px;">
+
+  {{if .Question}}
+  <div class="stack-sm mb-md">
+    <label for="practice-progress" class="sr-only">当前队列练习进度</label>
+    <progress id="practice-progress" class="meter" value="{{.CurrentIndex}}" max="{{.TotalCount}}" aria-label="当前队列第 {{.CurrentIndex}} 题，共 {{.TotalCount}} 题"></progress>
+  </div>
+  {{end}}
+
+  <form action="/practice" method="GET" class="form-grid form-grid-end">
     <input type="hidden" name="mode" value="{{.Mode}}">
-    <div>
-      <label class="muted">科目过滤</label>
-      <select name="subject_id">
+    <div class="field">
+      <label for="practice-subject">科目范围</label>
+      <select id="practice-subject" name="subject_id" data-auto-submit="1">
         <option value="0">全部科目</option>
         {{range .Subjects}}
         <option value="{{.ID}}" {{if eq $.FilterSubjectID .ID}}selected{{end}}>{{.Name}}</option>
         {{end}}
       </select>
     </div>
-    <div>
-      <label class="muted">题型过滤</label>
-      <select name="q_type">
+    <div class="field">
+      <label for="practice-type">题型过滤</label>
+      <select id="practice-type" name="q_type" data-auto-submit="1">
         <option value="">全部题型</option>
         <option value="SINGLE" {{if eq .FilterType "SINGLE"}}selected{{end}}>单选题</option>
         <option value="MULTI" {{if eq .FilterType "MULTI"}}selected{{end}}>多选题</option>
         <option value="JUDGE" {{if eq .FilterType "JUDGE"}}selected{{end}}>判断题</option>
       </select>
     </div>
-    <div>
-      <button type="submit" class="btn">切换刷题队列</button>
+    <div class="row-wrap">
+      <button type="submit" class="btn btn-secondary">应用筛选</button>
     </div>
   </form>
-</div>
+</section>
 
 {{if .Question}}
-<div class="card">
-  <p><span class="badge">{{.Question.SubjectName}}</span> <span class="badge">{{.Question.QType}}</span></p>
-  <h3>{{.Question.Stem}}</h3>
+<div class="practice-layout">
+  <div class="practice-main">
+    <article class="card">
+      <div class="row-wrap mb-sm">
+        <span class="badge badge-primary">{{.Question.SubjectName}}</span>
+        <span class="badge">{{qTypeLabel .Question.QType}}</span>
+        {{if eq .Question.QType "MULTI"}}<span class="badge badge-warn">可多选 · 至少选择 2 项</span>{{end}}
+      </div>
 
-  <form action="/practice/submit" method="POST">
-    <input type="hidden" name="question_id" value="{{.Question.ID}}">
-    <input type="hidden" name="subject_id" value="{{.FilterSubjectID}}">
-    <input type="hidden" name="q_type" value="{{.FilterType}}">
-    <input type="hidden" name="mode" value="{{.Mode}}">
+      <form id="practice-form" action="/practice/submit" method="POST">
+        <input type="hidden" name="question_id" value="{{.Question.ID}}">
+        <input type="hidden" name="subject_id" value="{{.FilterSubjectID}}">
+        <input type="hidden" name="q_type" value="{{.FilterType}}">
+        <input type="hidden" name="mode" value="{{.Mode}}">
 
-    {{if eq .Question.QType "MULTI"}}
-      <label class="option-item"><input type="checkbox" name="answer" value="A"> A. {{.Question.OptionA}}</label>
-      <label class="option-item"><input type="checkbox" name="answer" value="B"> B. {{.Question.OptionB}}</label>
-      {{if .Question.OptionC}}<label class="option-item"><input type="checkbox" name="answer" value="C"> C. {{.Question.OptionC}}</label>{{end}}
-      {{if .Question.OptionD}}<label class="option-item"><input type="checkbox" name="answer" value="D"> D. {{.Question.OptionD}}</label>{{end}}
-    {{else}}
-      <label class="option-item"><input type="radio" name="answer" value="A" required> A. {{.Question.OptionA}}</label>
-      <label class="option-item"><input type="radio" name="answer" value="B"> B. {{.Question.OptionB}}</label>
-      {{if .Question.OptionC}}<label class="option-item"><input type="radio" name="answer" value="C"> C. {{.Question.OptionC}}</label>{{end}}
-      {{if .Question.OptionD}}<label class="option-item"><input type="radio" name="answer" value="D"> D. {{.Question.OptionD}}</label>{{end}}
+        <fieldset class="question-fieldset">
+          <legend class="question-stem">#{{.Question.ID}} {{.Question.Stem}}</legend>
+
+          <div id="practice-client-err" class="alert alert-err" role="alert" hidden></div>
+
+          <div class="option-list">
+            {{if .Question.OptionA}}
+            {{$selA := and .SubmitResult (hasLetter .SubmitResult.UserAnswer "A")}}
+            {{$corA := and .SubmitResult (hasLetter .SubmitResult.CorrectAnswer "A")}}
+            <label class="option-item{{if .SubmitResult}}{{if and $selA $corA}} opt-correct{{else if and $selA (not $corA)}} opt-wrong{{else if $corA}} opt-missed{{end}}{{end}}">
+              <input type="{{if eq .Question.QType "MULTI"}}checkbox{{else}}radio{{end}}" name="answer" value="A"{{if ne .Question.QType "MULTI"}} required{{end}}{{if $selA}} checked{{end}}>
+              <span class="option-key">A</span>
+              <span class="option-text">{{.Question.OptionA}}</span>
+              {{if .SubmitResult}}
+                {{if and $selA $corA}}<span class="option-status-tag">✓ 你的选择 · 正确</span>
+                {{else if and $selA (not $corA)}}<span class="option-status-tag">✕ 你的误选</span>
+                {{else if $corA}}<span class="option-status-tag">✓ 正确答案</span>{{end}}
+              {{end}}
+            </label>
+            {{end}}
+
+            {{if .Question.OptionB}}
+            {{$selB := and .SubmitResult (hasLetter .SubmitResult.UserAnswer "B")}}
+            {{$corB := and .SubmitResult (hasLetter .SubmitResult.CorrectAnswer "B")}}
+            <label class="option-item{{if .SubmitResult}}{{if and $selB $corB}} opt-correct{{else if and $selB (not $corB)}} opt-wrong{{else if $corB}} opt-missed{{end}}{{end}}">
+              <input type="{{if eq .Question.QType "MULTI"}}checkbox{{else}}radio{{end}}" name="answer" value="B"{{if $selB}} checked{{end}}>
+              <span class="option-key">B</span>
+              <span class="option-text">{{.Question.OptionB}}</span>
+              {{if .SubmitResult}}
+                {{if and $selB $corB}}<span class="option-status-tag">✓ 你的选择 · 正确</span>
+                {{else if and $selB (not $corB)}}<span class="option-status-tag">✕ 你的误选</span>
+                {{else if $corB}}<span class="option-status-tag">✓ 正确答案</span>{{end}}
+              {{end}}
+            </label>
+            {{end}}
+
+            {{if .Question.OptionC}}
+            {{$selC := and .SubmitResult (hasLetter .SubmitResult.UserAnswer "C")}}
+            {{$corC := and .SubmitResult (hasLetter .SubmitResult.CorrectAnswer "C")}}
+            <label class="option-item{{if .SubmitResult}}{{if and $selC $corC}} opt-correct{{else if and $selC (not $corC)}} opt-wrong{{else if $corC}} opt-missed{{end}}{{end}}">
+              <input type="{{if eq .Question.QType "MULTI"}}checkbox{{else}}radio{{end}}" name="answer" value="C"{{if $selC}} checked{{end}}>
+              <span class="option-key">C</span>
+              <span class="option-text">{{.Question.OptionC}}</span>
+              {{if .SubmitResult}}
+                {{if and $selC $corC}}<span class="option-status-tag">✓ 你的选择 · 正确</span>
+                {{else if and $selC (not $corC)}}<span class="option-status-tag">✕ 你的误选</span>
+                {{else if $corC}}<span class="option-status-tag">✓ 正确答案</span>{{end}}
+              {{end}}
+            </label>
+            {{end}}
+
+            {{if .Question.OptionD}}
+            {{$selD := and .SubmitResult (hasLetter .SubmitResult.UserAnswer "D")}}
+            {{$corD := and .SubmitResult (hasLetter .SubmitResult.CorrectAnswer "D")}}
+            <label class="option-item{{if .SubmitResult}}{{if and $selD $corD}} opt-correct{{else if and $selD (not $corD)}} opt-wrong{{else if $corD}} opt-missed{{end}}{{end}}">
+              <input type="{{if eq .Question.QType "MULTI"}}checkbox{{else}}radio{{end}}" name="answer" value="D"{{if $selD}} checked{{end}}>
+              <span class="option-key">D</span>
+              <span class="option-text">{{.Question.OptionD}}</span>
+              {{if .SubmitResult}}
+                {{if and $selD $corD}}<span class="option-status-tag">✓ 你的选择 · 正确</span>
+                {{else if and $selD (not $corD)}}<span class="option-status-tag">✕ 你的误选</span>
+                {{else if $corD}}<span class="option-status-tag">✓ 正确答案</span>{{end}}
+              {{end}}
+            </label>
+            {{end}}
+          </div>
+        </fieldset>
+
+        <div class="row-between mt-md">
+          <div class="row-wrap">
+            <button type="submit" class="btn">{{if .SubmitResult}}重新作答本题{{else}}提交判分{{end}}</button>
+            {{if gt .PrevQID 0}}
+              <a id="practice-prev-link" class="btn btn-secondary" href="/practice?subject_id={{.FilterSubjectID}}&q_type={{.FilterType}}&mode={{.Mode}}&qid={{.PrevQID}}">← 上一题</a>
+            {{end}}
+            {{if gt .NextQID 0}}
+              <a id="practice-next-link" class="btn btn-secondary" href="/practice?subject_id={{.FilterSubjectID}}&q_type={{.FilterType}}&mode={{.Mode}}&qid={{.NextQID}}">下一题 →</a>
+            {{end}}
+          </div>
+        </div>
+      </form>
+
+      <div class="kbd-bar" aria-label="键盘快捷键说明">
+        <span>快捷键：</span>
+        <span><kbd>A</kbd>-<kbd>D</kbd> 或 <kbd>1</kbd>-<kbd>4</kbd> 选择选项</span>
+        <span><kbd>Enter</kbd> 提交 / 进入下一题</span>
+        <span><kbd>←</kbd> <kbd>→</kbd> 上下切题</span>
+      </div>
+    </article>
+
+    {{if .SubmitResult}}
+    <section id="submit-result-card" tabindex="-1" class="card {{if .SubmitResult.IsCorrect}}result-card{{else}}result-card-wrong{{end}}" aria-live="polite" aria-label="判分与解析反馈">
+      <div class="row-between mb-sm">
+        <h2>{{if .SubmitResult.IsCorrect}}✓ 回答正确{{else}}✕ 回答错误{{end}}</h2>
+        {{if .SubmitResult.SavedToDB}}
+          <span class="badge badge-pub">已记入个人流水与错题本</span>
+        {{else}}
+          <span class="badge badge-warn">游客试做（未入库）</span>
+        {{end}}
+      </div>
+      <p>
+        你的答案：<strong class="mono">{{.SubmitResult.UserAnswer}}</strong>
+        ｜ 标准答案：<strong class="mono">{{.SubmitResult.CorrectAnswer}}</strong>
+      </p>
+      <p><strong>解析说明：</strong>{{if .SubmitResult.Explanation}}{{.SubmitResult.Explanation}}{{else}}暂无附加文字解析。{{end}}</p>
+      <div class="row-wrap mt-sm">
+        {{if gt .NextQID 0}}
+          <a class="btn btn-ok" href="/practice?subject_id={{.FilterSubjectID}}&q_type={{.FilterType}}&mode={{.Mode}}&qid={{.NextQID}}">继续下一题 →</a>
+        {{else}}
+          <span class="badge badge-pub">🎉 已完成当前队列最后一题</span>
+          <a class="btn btn-secondary" href="/">返回公开题库</a>
+        {{end}}
+        {{if and (not .SubmitResult.IsCorrect) .CurrentUser}}
+          <a class="btn btn-ghost" href="/wrong-book">前往错题本</a>
+        {{end}}
+      </div>
+    </section>
     {{end}}
+  </div>
 
-    <div style="margin-top:16px;display:flex;gap:12px;flex-wrap:wrap;">
-      <button type="submit" class="btn">提交答案</button>
-      {{if gt .NextQID 0}}
-      <a class="btn btn-secondary" href="/practice?subject_id={{.FilterSubjectID}}&q_type={{.FilterType}}&mode={{.Mode}}&qid={{.NextQID}}">跳过 / 下一题</a>
+  <aside class="card practice-sidebar" aria-label="答题卡导航">
+    <div class="row-between">
+      <h3>答题卡</h3>
+      <span class="muted">{{.CurrentIndex}} / {{.TotalCount}}</span>
+    </div>
+    <p class="muted">点击任意编号可快速跳转对应题目。</p>
+    <div class="q-grid">
+      {{range .QueueItems}}
+      <a class="q-dot{{if .Current}} is-current{{end}}" href="/practice?subject_id={{$.FilterSubjectID}}&q_type={{$.FilterType}}&mode={{$.Mode}}&qid={{.ID}}" title="跳转到第 {{.Index}} 题（#{{.ID}}）" {{if .Current}}aria-current="true"{{end}}>{{.Index}}</a>
       {{end}}
     </div>
-  </form>
+  </aside>
 </div>
-
-{{if .SubmitResult}}
-<div class="card" style="border-left:5px solid {{if .SubmitResult.IsCorrect}}var(--ok){{else}}var(--danger){{end}};">
-  <h3>{{if .SubmitResult.IsCorrect}}回答正确{{else}}回答错误{{end}}</h3>
-  <p>你的答案：<strong>{{.SubmitResult.UserAnswer}}</strong> ｜ 标准答案：<strong>{{.SubmitResult.CorrectAnswer}}</strong></p>
-  <p>解析说明：{{if .SubmitResult.Explanation}}{{.SubmitResult.Explanation}}{{else}}暂无附加解析{{end}}</p>
-  <p class="muted">
-    {{if .SubmitResult.SavedToDB}}本次作答已写入个人流水，错题本状态已由数据库触发器自动同步。{{else}}当前处于公域游客试做模式，结果仅即时展示，未持久化入库。{{end}}
-  </p>
-  {{if gt .NextQID 0}}
-  <a class="btn btn-ok" href="/practice?subject_id={{.FilterSubjectID}}&q_type={{.FilterType}}&mode={{.Mode}}&qid={{.NextQID}}">继续下一题</a>
-  {{else}}
-  <span class="badge badge-pub">已是当前队列最后一题</span>
-  {{end}}
-</div>
-{{end}}
-
 {{else}}
-<div class="card">
-  <p class="muted">{{if eq .Mode "wrong"}}恭喜！当前没有待巩固的错题记录。{{else}}当前筛选条件下没有可练习的已上架题目，请先调整筛选或由管理员导入题库。{{end}}</p>
-  <a class="btn" href="/">返回公开题库目录</a>
-</div>
+<section class="card">
+  <h2>{{if eq .Mode "wrong"}}🎉 太棒了！暂无待巩固错题{{else}}当前条件下暂无可练习题目{{end}}</h2>
+  <p class="muted">{{if eq .Mode "wrong"}}你的个人错题本已经全部掌握，可以前往公开题库继续挑战更多练习题。{{else}}当前筛选条件下没有已上架题目，请切换筛选条件或返回题库首页。{{end}}</p>
+  <div class="row-wrap mt-sm">
+    <a class="btn" href="/practice">练习全部题库</a>
+    <a class="btn btn-secondary" href="/">返回公开题库</a>
+  </div>
+</section>
 {{end}}
 {{end}}
